@@ -452,7 +452,7 @@ function TimelineTab({
         <p className="text-[15px] text-ink">No versions yet</p>
         <p className="mx-auto mt-1 max-w-md text-[13px] text-muted">
           Saving a review freezes the current state as an immutable entry. Publishing creates the versioned baseline the
-          The Allocation page compares against.
+          Allocation page compares against.
         </p>
       </div>
     );
