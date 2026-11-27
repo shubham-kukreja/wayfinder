@@ -242,7 +242,7 @@ export function RankingTable({
                       <div className="line-clamp-2 text-[12px] leading-snug text-ink sm:text-[13px]" title={`${f.name} · ${f.amc}`}>
                         {f.name}
                         {researchFor(f.scheme_code) && (
-                          <span className="ml-1.5 whitespace-nowrap bg-lilac px-1.5 py-0.5 align-middle text-[10px] font-semibold text-ink">Research</span>
+                          <span className="ml-1.5 whitespace-nowrap bg-lilac px-1.5 py-0.5 align-middle text-[10px] font-semibold text-ink">Insights</span>
                         )}
                       </div>
                     </div>

@@ -23,6 +23,8 @@ export interface ResearchInsight {
   /** For computed insights these are pages to compare against, not the origin of the figure. */
   sources: ResearchSource[];
   computed: boolean;
+  /** Shown first, in file order (for now: management changes). */
+  pinned?: boolean;
 }
 
 export interface FundResearch {
@@ -75,8 +77,8 @@ export const FUND_RESEARCH: Record<string, FundResearch> = {
       { tone: "good", topic: "Risk", title: "Return well paid for the risk", body: "Three-year alpha of 7.1, information ratio 1.25 and beta 1.03.", sources: [IND_INV], computed: false },
       { tone: "bad", topic: "Risk", title: "Bumpier than peers", body: "One-year volatility of 17.9% against a 16.2% median.", sources: [IND_INV], computed: true },
       { tone: "good", topic: "Risk", title: "Held up in past falls", body: "Fell 34.1% in the 2020 crash against a 35.7% median, and 20.1% in 2024–25 against 21.2%.", sources: [IND_INV], computed: true },
-      { tone: "bad", topic: "Management", title: "One manager since January", body: "Aditya Khemani has run it alone since Amit Ganatra came off on 28 January 2026.", sources: [ICICI_INV, PAW], computed: false },
-      { tone: "bad", topic: "Management", title: "Head of equities left for a rival", body: "Ganatra joined HDFC AMC from 28 January and took over HDFC Flexi Cap and Focused funds.", sources: [ICICI_HDFC, UPSTOX_HDFC], computed: false },
+      { tone: "bad", topic: "Management", title: "One manager since January", body: "Aditya Khemani has run it alone since Amit Ganatra came off on 28 January 2026.", sources: [ICICI_INV, PAW], computed: false, pinned: true },
+      { tone: "bad", topic: "Management", title: "Head of equities left for a rival", body: "Ganatra joined HDFC AMC from 28 January and took over HDFC Flexi Cap and Focused funds.", sources: [ICICI_HDFC, UPSTOX_HDFC], computed: false, pinned: true },
       { tone: "bad", topic: "Management", title: "Long record, newer manager", body: "Khemani joined in November 2023, so the seven and ten-year figures include earlier managers.", sources: [PAW], computed: false },
       { tone: "good", topic: "Costs", title: "Low churn", body: "Turnover is reported at about 0.27 to 28% a year, so trading costs stay modest.", sources: [PAW, IND_INV], computed: false },
       { tone: "good", topic: "Costs", title: "Cheaper than most", body: "Direct expense ratio of 0.74% against a 0.94% median (Regular 1.84%). Sources differ slightly on the figure.", sources: [IND_INV], computed: true },
@@ -103,8 +105,8 @@ export const FUND_RESEARCH: Record<string, FundResearch> = {
       { tone: "good", topic: "Risk", title: "Return well paid for the risk", body: "Three-year alpha of 4.8, beta 0.97 and information ratio 1.22.", sources: [IND_EDE], computed: false },
       { tone: "bad", topic: "Risk", title: "Deep falls happen", body: "Down 36.8% in the 2020 crash (recovered in eight months), 17.4% in 2022 and 20.1% in 2024–25. It lost 14.6% in calendar 2018.", sources: [RIGHT], computed: false },
       { tone: "bad", topic: "Risk", title: "Weaker than peers on the way down", body: "Its ten-year maximum drawdown sits in the bottom quarter of the category.", sources: [RIGHT], computed: true },
-      { tone: "bad", topic: "Management", title: "Two of four managers are new", body: "Mehul Dalmia since 3 August and Sumanta Khan since 14 October 2026.", sources: [IND_EDE], computed: false },
-      { tone: "bad", topic: "Management", title: "Another change reported for 23 November", body: "Sahil Shah is reported to replace Khan. Not yet shown by the data vendors.", sources: [VR], computed: false },
+      { tone: "bad", topic: "Management", title: "Two of four managers are new", body: "Mehul Dalmia since 3 August and Sumanta Khan since 14 October 2026.", sources: [IND_EDE], computed: false, pinned: true },
+      { tone: "bad", topic: "Management", title: "Another change reported for 23 November", body: "Sahil Shah is reported to replace Khan. Not yet shown by the data vendors.", sources: [VR], computed: false, pinned: true },
       { tone: "good", topic: "Management", title: "Two long-standing names remain", body: "Trideep Bhattacharya has been on the fund since October 2021 and Dhruv Bhatia since October 2024.", sources: [IND_EDE], computed: false },
       { tone: "bad", topic: "News", title: "Assets slipped two months running", body: "₹19,900 crore in August, ₹19,300 crore in September and ₹18,700 crore in October. Price falls can explain part of this.", sources: [IND_EDE], computed: false },
       { tone: "bad", topic: "Costs", title: "Large for a mid-cap fund", body: "About 2.8 times the median fund's assets on core's data, which can limit how nimbly it trades.", sources: [IND_EDE], computed: true },
@@ -137,7 +139,7 @@ export const FUND_RESEARCH: Record<string, FundResearch> = {
       { tone: "bad", topic: "Risk", title: "Much more volatile than the category", body: "Standard deviation of 19.4% against 15.9%.", sources: [DEZ], computed: false },
       { tone: "good", topic: "Risk", title: "Still more return per unit of risk", body: "Sharpe ratio of 0.49 against 0.37 for the category.", sources: [DEZ], computed: false },
       { tone: "bad", topic: "Risk", title: "Deeper fall, slow recovery", body: "Fell 24.7% from September 2024 against an 18.2% median, and regained that high only in August 2026.", sources: [DEZ], computed: true },
-      { tone: "neutral", topic: "Management", title: "A large and recently changed team", body: "Eight managers, several added since February 2025; Jignesh Shah joined in February 2026. CEO Sandeep Tandon also manages money.", sources: [DEZ, GROWW], computed: false },
+      { tone: "neutral", topic: "Management", title: "A large and recently changed team", body: "Eight managers, several added since February 2025; Jignesh Shah joined in February 2026. CEO Sandeep Tandon also manages money.", sources: [DEZ, GROWW], computed: false, pinned: true },
       { tone: "bad", topic: "Costs", title: "Costlier than peers", body: "Direct expense ratio of 1.12% against a 0.93% median (Regular 2.10%).", sources: [DEZ, GROWW], computed: true },
       { tone: "neutral", topic: "Costs", title: "Exit load: sources disagree", body: "Two fund pages list 1% only if redeemed within 15 days; core's vendor data shows 0%. Confirm before telling a client.", sources: [GROWW, RATHI], computed: false },
     ],

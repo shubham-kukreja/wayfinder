@@ -55,7 +55,7 @@ export function FundView() {
   const tabs: Array<{ id: Tab; label: string }> = [
     { id: "overview", label: "Overview" },
     { id: "scores", label: "Scores" },
-    { id: "research", label: "Research" },
+    { id: "research", label: "Insights" },
   ];
 
   return (
@@ -166,7 +166,7 @@ function Overview({ profile, research, code }: { profile: FundProfile; research:
           ))}
         </ul>
         <p className="border-t border-line px-5 py-3 text-[12px] text-muted">
-          From the data vendor, which can lag announcements and often misstates leaving dates, so none are shown. See Research for announced changes.
+          From the data vendor, which can lag announcements and often misstates leaving dates, so none are shown. See Insights for announced changes.
         </p>
       </section>
         </div>
@@ -248,7 +248,9 @@ function useFiltered(research: FundResearch) {
   const [topic, setTopic] = useState<string>("All topics");
   const topics = ["All topics", ...new Set(research.insights.map((i) => i.topic))];
   const matching = research.insights.filter((i) => (tone === "all" || i.tone === tone) && (topic === "All topics" || i.topic === topic));
-  const items = tone === "all" ? interleave(matching) : matching;
+  // Pinned insights lead; the rest alternate for and against when unfiltered by tone.
+  const rest = matching.filter((i) => !i.pinned);
+  const items = [...matching.filter((i) => i.pinned), ...(tone === "all" ? interleave(rest) : rest)];
   const filters = (
     <>
       <TabRow
@@ -280,7 +282,8 @@ function Commentary({ research }: { research: FundResearch }) {
   return (
     <section className="flex h-[794px] flex-col rounded-xl border border-line bg-paper">
       <div className="px-5 pb-3 pt-4">
-        <h2 className="text-[15px] font-semibold text-ink">{research.headline}</h2>
+        <h2 className="text-[15px] font-semibold text-ink">Insights</h2>
+        <p className="mt-1 text-[13px] font-semibold leading-relaxed text-ink">{research.headline}</p>
         <p className="mt-1 text-[13px] leading-relaxed text-ink-2">{research.summary}</p>
         {filters}
       </div>
@@ -419,7 +422,7 @@ function Research({ research }: { research: FundResearch | null }) {
   if (!research) {
     return (
       <p className="mt-6 text-[13px] text-muted">
-        No research commentary for this fund yet. It is written for a few funds only; see <Link to="/funds/140228" className="underline">Edelweiss Mid Cap</Link> for an example.
+        No insights for this fund yet. They are written for a few funds only; see <Link to="/funds/140228" className="underline">Edelweiss Mid Cap</Link> for an example.
       </p>
     );
   }
