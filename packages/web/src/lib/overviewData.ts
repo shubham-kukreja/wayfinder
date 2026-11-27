@@ -15,6 +15,10 @@ export const STANCE = [
   { id: "l1.metals", name: "Precious metals", weight: 9.6, neutral: 10, reason: "Valuation scores 5 of 100 after a long run-up" },
 ];
 
+/** The page in two sentences. */
+export const SUMMARY =
+  "Growth is beating expectations while rates rise, so CORE holds a slight tilt to equity, keeps debt near neutral and is a little under on precious metals.";
+
 export const CHANGES = [
   { text: "RBI raised the repo rate to 5.50%; markets price 50bp more", tone: "bad" as const },
   { text: "Bank credit growth hit 19.5%, a two-year high", tone: "neutral" as const },
@@ -241,14 +245,6 @@ export const SCENARIOS = [
   { name: "RBI raises rates another 50bp", moves: [-1.5, 1.0, 0.5], note: "Short-duration debt gains; rate-sensitive equity is trimmed" },
   { name: "Oil price spikes", moves: [-2.0, 0.5, 1.5], note: "Metals take more as a hedge against inflation" },
   { name: "Earnings upgrades broaden", moves: [2.0, -1.5, -0.5], note: "Equity is added across large and mid caps" },
-];
-
-export const WORKFLOW = [
-  { step: "Classify", value: "Strong growth, tightening", to: "/model/signals", done: true },
-  { step: "Identify themes", value: "5 live themes", to: "/notes", done: true },
-  { step: "Score", value: "85 signals scored", to: "/model/signals", done: true },
-  { step: "Allocate", value: "Published 27 Nov", to: "/allocation", done: true },
-  { step: "Validate", value: "2 backtests, review in 91 days", to: "/backtest/runs", done: true },
 ];
 
 /** The top-ranked fund in the largest categories, from the latest fund scoring. */
