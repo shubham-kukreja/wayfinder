@@ -1,15 +1,18 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { useNavigate, useSearchParams } from "react-router-dom";
+import { Link, useNavigate, useSearchParams } from "react-router-dom";
+import { TabRow } from "../../components/ui/TabRow.js";
 import { CoreApiError, fundScoresApi, type FundScore, type FundScoreOverview, type FundScoreRanking } from "../../lib/coreApi.js";
 import { resetCoreSession } from "../../components/CoreSessionGate.js";
 import { RankingTable } from "./RankingTable.js";
-import { formatDate } from "./fundFormat.js";
+import { formatDate, tidyName } from "./fundFormat.js";
 
 // Fund Rankings: every Direct Growth plan ranked within its category by the
 // fund-scoring model (core-jobs-service docs/fund-scoring.md): category tabs,
 // then one row per fund with rank and status, percentile scores, and rolling
 // and trailing returns. Styled like the rest of the app: underlined tabs,
 // square bordered sections, the Model drivers heat bands and status pills.
+
+type Show = "all" | "shortlist" | "saved";
 
 const SAVED_KEY = "core.funds.saved";
 
@@ -43,7 +46,8 @@ export function FundRankingsView() {
   const [loadingRanking, setLoadingRanking] = useState(false);
   const [params, setParams] = useSearchParams();
   const [saved, setSaved] = useState<Set<string>>(loadSaved);
-  const [shortlistOnly, setShortlistOnly] = useState(false);
+  const [show, setShow] = useState<Show>("all");
+  const [query, setQuery] = useState("");
   const navigate = useNavigate();
 
   // Rendered inside CoreSessionGate; a 401 here means the session expired.
@@ -104,7 +108,14 @@ export function FundRankingsView() {
 
   const selectCategory = (key: string) => {
     setParams({ c: key }, { replace: true });
+    setQuery("");
   };
+
+  const filter = useMemo(() => {
+    const q = query.trim().toLowerCase();
+    if (show !== "saved" && !q) return undefined;
+    return (f: FundScore) => (show !== "saved" || saved.has(f.scheme_code)) && (!q || `${f.name} ${f.amc}`.toLowerCase().includes(q));
+  }, [query, show, saved]);
 
   const weights = useMemo(() => {
     const scored = ranking?.category.metrics.filter((m) => m.weight > 0) ?? [];
@@ -117,40 +128,61 @@ export function FundRankingsView() {
   const counts = overview?.categories.find((c) => c.key === categoryKey);
   const shortlisted = funds.filter((f) => f.status === "shortlist").length;
 
+  const top = funds.find((f) => f.rank === 1) ?? null;
+  const savedHere = funds.filter((f) => saved.has(f.scheme_code)).length;
+  const scored = funds.filter((f) => f.composite != null).length;
+  const showOptions: ReadonlyArray<{ id: Show; label: string }> = [
+    { id: "all", label: `All ${funds.length}` },
+    { id: "shortlist", label: `Shortlist ${shortlisted}` },
+    { id: "saved", label: `Saved ${savedHere}` },
+  ];
+
   return (
-    <div className="mx-auto w-full min-w-0 max-w-[1600px] px-6 py-8">
-      <header className="mb-6 flex flex-wrap items-end justify-between gap-4">
-        <div>
-          <p className="text-[11px] font-bold uppercase tracking-eyebrow text-muted">Funds</p>
-          <h1 className="mt-1 font-display text-2xl text-ink">Fund Rankings</h1>
-          <p className="mt-2 max-w-3xl text-[13px] text-muted">
-            Direct Growth plans ranked within their category.
-            {run && <> Scored {formatDate(run.as_of)}.</>}
-          </p>
-        </div>
-        {ranking && shortlisted > 0 && (
-          <button
-            type="button"
-            onClick={() => setShortlistOnly((v) => !v)}
-            aria-pressed={shortlistOnly}
-            className="inline-flex shrink-0 items-center gap-2 rounded-sm border border-line px-3 py-2 text-[13px] font-semibold text-ink transition-colors duration-100 ease-in hover:bg-paper-2"
-          >
-            {shortlistOnly ? `Show all ${funds.length}` : `View shortlist (${shortlisted})`}
-          </button>
-        )}
+    <div className="mx-auto w-full min-w-0 max-w-[1600px] px-4 py-8 sm:px-8">
+      <header className="mb-6">
+        <h1 className="font-display text-[28px] leading-tight text-ink">Fund Rankings</h1>
+        <p className="mt-1 text-[14px] text-muted">
+          Direct Growth plans ranked within their category{run && <>, scored {formatDate(run.as_of)}</>}. Open any fund for its scores and insights.
+        </p>
       </header>
 
-      {weights.length > 0 && (
-        <div className="mb-4 flex flex-wrap items-center gap-2 text-[13px] text-ink-2">
-          <span className="text-muted">Score</span>
-          {weights.map((m) => (
-            <span key={m.id} className="inline-flex items-center gap-2 bg-paper-2 px-2.5 py-1.5 text-[13px] font-semibold text-ink">
-              {m.id.startsWith("rolling") ? "Rolling return 10Y" : m.id.startsWith("sharpe") ? "Sharpe" : "Expense"}
-              <span className="font-normal tabular-nums text-muted">{Math.round(m.share * 100)}%</span>
-            </span>
-          ))}
-          <span className="text-muted">· shortlist at {ranking?.category.cutoff ?? 75}+</span>
-        </div>
+      {ranking && (
+        <section aria-label="Category summary" className="mb-6 grid grid-cols-1 divide-y divide-line rounded-xl border border-line bg-paper md:grid-cols-[1fr_1.3fr_1.4fr] md:divide-x md:divide-y-0">
+          <div className="px-5 py-4">
+            <p className="text-[12px] text-muted">Shortlisted in {ranking.category.name}</p>
+            <p className="mt-1 text-[28px] font-semibold leading-none tabular-nums text-ink">
+              {shortlisted}
+              <span className="ml-1.5 text-[14px] font-normal text-muted">of {scored} scored</span>
+            </p>
+          </div>
+          <div className="px-5 py-4">
+            <p className="text-[12px] text-muted">Top ranked</p>
+            {top ? (
+              <Link to={`/funds/${top.scheme_code}`} className="group mt-1 flex items-baseline justify-between gap-3">
+                <span className="truncate text-[15px] font-semibold text-ink underline decoration-line underline-offset-4 group-hover:decoration-ink">{tidyName(top.name)}</span>
+                <span className="shrink-0 text-[20px] font-semibold tabular-nums text-ink">{top.composite?.toFixed(1)}</span>
+              </Link>
+            ) : (
+              <p className="mt-1 text-[15px] text-muted">No fund scored</p>
+            )}
+          </div>
+          <div className="px-5 py-4">
+            <p className="text-[12px] text-muted">How the score is built · shortlist at {ranking.category.cutoff}+</p>
+            <div className="mt-2 flex h-2 w-full gap-px" aria-hidden="true">
+              {weights.map((m, i) => (
+                <span key={m.id} className={["bg-ink", "bg-ink-2/60", "bg-ink-2/30"][i] ?? "bg-line"} style={{ width: `${m.share * 100}%` }} />
+              ))}
+            </div>
+            <p className="mt-2 flex flex-wrap gap-x-4 gap-y-1 text-[12px] text-ink-2">
+              {weights.map((m) => (
+                <span key={m.id}>
+                  {m.id.startsWith("rolling") ? "10Y rolling return" : m.id.startsWith("sharpe") ? "Sharpe ratio" : "Expense ratio"}{" "}
+                  <span className="tabular-nums text-muted">{Math.round(m.share * 100)}%</span>
+                </span>
+              ))}
+            </p>
+          </div>
+        </section>
       )}
 
       <section className="border border-line bg-paper">
@@ -175,6 +207,20 @@ export function FundRankingsView() {
           {!overview && !overviewError && <div className="pb-2.5 text-xs font-normal text-muted">Loading categories…</div>}
         </nav>
 
+        {ranking && (
+          <div className="flex flex-wrap items-end justify-between gap-3 border-b border-line px-5 pt-3">
+            <TabRow options={showOptions} value={show} onChange={setShow} className="border-b-0" />
+            <input
+              type="search"
+              value={query}
+              onChange={(e) => setQuery(e.target.value)}
+              placeholder={`Search ${ranking.category.name} funds`}
+              aria-label="Search funds in this category"
+              className="mb-2 h-8 w-full rounded-md border border-line bg-paper px-3 text-[13px] text-ink outline-none placeholder:text-muted focus:border-ink sm:w-64"
+            />
+          </div>
+        )}
+
         {overviewError && <p className="px-5 py-6 text-sm text-danger-500">{overviewError}</p>}
         {rankingError && <p className="px-5 py-6 text-sm text-danger-500">Failed to load ranking: {rankingError}</p>}
 
@@ -184,7 +230,8 @@ export function FundRankingsView() {
               ranking={ranking}
               saved={saved}
               onToggleSaved={toggleSaved}
-              shortlistOnly={shortlistOnly}
+              shortlistOnly={show === "shortlist"}
+              filter={filter}
               onSelect={(f: FundScore) => navigate(`/funds/${f.scheme_code}`)}
               selectedCode={null}
             />

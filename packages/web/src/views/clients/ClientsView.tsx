@@ -5,7 +5,8 @@ import { useBook, type ClientBook } from "../../hooks/useBook.js";
 import { segmentColor } from "../../components/AllocationBar.js";
 import type { Range } from "../../lib/aum.js";
 import { formatRupees } from "../../lib/backtestFormat.js";
-import { CLIENTS } from "../../lib/clients.js";
+import { CLIENTS, loadOrders } from "../../lib/clients.js";
+import { PENDING, WATCHED_FUNDS } from "../../lib/overviewData.js";
 import { useCoreAllocation } from "../../hooks/useCoreAllocation.js";
 import { formatSignedPct } from "../../lib/format.js";
 
@@ -67,6 +68,8 @@ export function ClientsView({ name }: { name: string }) {
           />
         </dl>
       </header>
+
+      <IntelligenceNudge />
 
       {book.error && <p className="mt-4 text-[13px] text-danger-500">Failed to load NAVs: {book.error}</p>}
 
@@ -164,6 +167,50 @@ export function ClientsView({ name }: { name: string }) {
         </aside>
       </div>
     </div>
+  );
+}
+
+/**
+ * A pointer from the book to Intelligence: what the model says now, any
+ * watched fund the clients hold, and the findings waiting for review.
+ */
+function IntelligenceNudge() {
+  const flagged = useMemo(
+    () =>
+      WATCHED_FUNDS.map((f) => ({ ...f, holders: CLIENTS.filter((c) => loadOrders(c.id).some((o) => o.lines.some((l) => l.schemeCode === f.code))).length })).filter(
+        (f) => f.holders > 0,
+      ),
+    [],
+  );
+  return (
+    <section
+      aria-label="From Intelligence"
+      className="mt-6 flex flex-wrap items-center justify-between gap-x-8 gap-y-3 rounded-xl border border-line bg-paper-2 px-5 py-3.5 motion-safe:animate-rise-in motion-safe:[animation-delay:330ms]"
+    >
+      <div className="min-w-0 flex-1 space-y-1 text-[13px]">
+        <p className="text-ink">
+          <span className="mr-2 inline-flex items-center gap-1.5 font-semibold">
+            <span className="h-1.5 w-1.5 rounded-full bg-brand-500" aria-hidden="true" />
+            Intelligence
+          </span>
+          Growth is beating expectations while rates rise; CORE holds a slight tilt to equity.
+        </p>
+        {flagged.map((f) => (
+          <p key={f.code} className="text-ink-2">
+            <Link to={`/funds/${f.code}`} className="font-semibold text-ink underline decoration-line underline-offset-4 hover:decoration-ink">
+              {f.name}
+            </Link>
+            , held by {f.holders} client{f.holders === 1 ? "" : "s"}, has a {f.flag.toLowerCase()}.
+          </p>
+        ))}
+      </div>
+      <div className="flex shrink-0 items-center gap-4">
+        <span className="text-[13px] text-muted">{PENDING.length} findings to review</span>
+        <Link to="/overview" className="inline-flex h-9 items-center rounded-md bg-ink px-4 text-[13px] font-semibold text-paper transition-colors duration-150 ease-out hover:bg-ink-2">
+          Open Intelligence →
+        </Link>
+      </div>
+    </section>
   );
 }
 

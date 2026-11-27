@@ -60,6 +60,20 @@ export const FILTER_LABEL: Record<string, string> = {
 // Heat scale, 0-100 with 100 best: the same five green bands as the Model
 // drivers heatmap (components/SignalHeatmap.tsx), so a score reads the same
 // everywhere in the app.
+/** Text-only emphasis for a percentile: strong when near the top, quiet near the bottom. */
+export function heatText(p: number | null | undefined): string {
+  if (p == null) return "text-muted";
+  if (p >= 75) return "font-semibold text-brand-800";
+  if (p < 25) return "text-muted";
+  return "text-ink";
+}
+
+/** "BANDHAN LARGE CAP FUND" → "Bandhan Large Cap Fund"; mixed-case names are left alone. */
+export function tidyName(name: string): string {
+  if (name !== name.toUpperCase()) return name;
+  return name.toLowerCase().replace(/\b([a-z])/g, (c) => c.toUpperCase()).replace(/\b(Icici|Sbi|Hdfc|Uti|Lic|Bnp|Hsbc|Dsp|Pgim|Iti|Elss|Etf|Fof)\b/g, (w) => w.toUpperCase());
+}
+
 export function heatClass(p: number | null | undefined): string {
   if (p == null) return "bg-paper-2 text-muted";
   if (p >= 70) return "bg-[#2BAB48] text-ink";

@@ -3,7 +3,7 @@ import type { FundScore, FundScoreRanking } from "../../lib/coreApi.js";
 import { Pill } from "../../components/ui/Pill.js";
 import { researchFor } from "../../lib/fundResearch.js";
 import { BookmarkIcon, SortIcon } from "./fundIcons.js";
-import { STATUS_LABEL, STATUS_TONE, columnPercentiles, formatAum, formatPct, heatClass } from "./fundFormat.js";
+import { STATUS_LABEL, STATUS_TONE, columnPercentiles, formatAum, formatPct, heatClass, heatText, tidyName } from "./fundFormat.js";
 
 type Dir = "asc" | "desc";
 
@@ -115,6 +115,7 @@ export function RankingTable({
   saved,
   onToggleSaved,
   shortlistOnly,
+  filter,
   onSelect,
   selectedCode,
   showSave = true,
@@ -124,6 +125,8 @@ export function RankingTable({
   saved: Set<string>;
   onToggleSaved: (code: string) => void;
   shortlistOnly: boolean;
+  /** Only these funds, when set (the page's Saved filter and search). */
+  filter?: (f: FundScore) => boolean;
   onSelect: (f: FundScore) => void;
   selectedCode: string | null;
   /** Bookmarks: off where the table is used to pick a fund. */
@@ -136,7 +139,7 @@ export function RankingTable({
   const rows = useMemo(() => {
     const col = columns.find((c) => c.key === sort.key);
     const value = sort.key === "rank" ? (f: FundScore) => f.rank : (col?.value ?? (() => null));
-    const list = ranking.funds.filter((f) => !shortlistOnly || f.status === "shortlist");
+    const list = ranking.funds.filter((f) => (!shortlistOnly || f.status === "shortlist") && (!filter || filter(f)));
     const cmp = (a: FundScore, b: FundScore) => {
       const sa = saved.has(a.scheme_code);
       const sb = saved.has(b.scheme_code);
@@ -150,7 +153,7 @@ export function RankingTable({
       return a.name.localeCompare(b.name);
     };
     return [...list].sort(cmp);
-  }, [columns, ranking.funds, saved, shortlistOnly, sort]);
+  }, [columns, ranking.funds, saved, shortlistOnly, filter, sort]);
 
   const toggle = (key: string) =>
     setSort((s) => (s.key === key ? { key, dir: s.dir === "asc" ? "desc" : "asc" } : { key, dir: key === "rank" ? "asc" : "desc" }));
@@ -240,7 +243,7 @@ export function RankingTable({
                     <div className="min-w-0">
                       {isSaved && <div className="text-[11px] font-bold uppercase leading-tight tracking-eyebrow text-muted">Saved</div>}
                       <div className="line-clamp-2 text-[12px] leading-snug text-ink sm:text-[13px]" title={`${f.name} · ${f.amc}`}>
-                        {f.name}
+                        {tidyName(f.name)}
                         {researchFor(f.scheme_code) && (
                           <span className="ml-1.5 whitespace-nowrap bg-lilac px-1.5 py-0.5 align-middle text-[10px] font-semibold text-ink">Insights</span>
                         )}
@@ -260,9 +263,10 @@ export function RankingTable({
                   <Fragment key={g.name}>
                     {g.cols.map((c, i) => (
                       <td key={c.key} className={`border-b border-line p-[2px] ${i === g.cols.length - 1 ? "border-r last:border-r-0" : ""}`}>
+                        {/* Only the overall score is a coloured tile; other figures are plain, the best emphasised. */}
                         <div
-                          className={`flex h-12 min-w-[58px] items-center justify-center px-1.5 text-[13px] font-semibold tabular-nums ${
-                            c.heat ? heatClass(c.heat(f)) : "bg-paper-2 text-ink-2"
+                          className={`flex h-10 min-w-[58px] items-center justify-center px-1.5 text-[13px] tabular-nums ${
+                            c.key === "overall" ? `font-semibold ${heatClass(c.heat?.(f))}` : c.heat ? heatText(c.heat(f)) : "text-ink-2"
                           }`}
                         >
                           {c.render(f)}
