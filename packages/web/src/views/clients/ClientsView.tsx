@@ -6,7 +6,7 @@ import { segmentColor } from "../../components/AllocationBar.js";
 import type { Range } from "../../lib/aum.js";
 import { formatRupees } from "../../lib/backtestFormat.js";
 import { CLIENTS, loadOrders } from "../../lib/clients.js";
-import { PENDING, WATCHED_FUNDS } from "../../lib/overviewData.js";
+import { WATCHED_FUNDS } from "../../lib/overviewData.js";
 import { useCoreAllocation } from "../../hooks/useCoreAllocation.js";
 import { formatSignedPct } from "../../lib/format.js";
 
@@ -69,7 +69,7 @@ export function ClientsView({ name }: { name: string }) {
         </dl>
       </header>
 
-      <IntelligenceNudge />
+      <IntelligenceNudge held={book.loading ? null : new Map(book.holdings.map((h) => [h.schemeCode, h.value]))} />
 
       {book.error && <p className="mt-4 text-[13px] text-danger-500">Failed to load NAVs: {book.error}</p>}
 
@@ -171,45 +171,60 @@ export function ClientsView({ name }: { name: string }) {
 }
 
 /**
- * A pointer from the book to Intelligence: what the model says now, any
- * watched fund the clients hold, and the findings waiting for review.
+ * What Intelligence says that matters for this book: flags on funds the
+ * clients hold, and how the model's tilt affects new money.
  */
-function IntelligenceNudge() {
+function IntelligenceNudge({ held }: { held: Map<string, number> | null }) {
   const flagged = useMemo(
     () =>
-      WATCHED_FUNDS.map((f) => ({ ...f, holders: CLIENTS.filter((c) => loadOrders(c.id).some((o) => o.lines.some((l) => l.schemeCode === f.code))).length })).filter(
-        (f) => f.holders > 0,
-      ),
+      WATCHED_FUNDS.map((f) => ({
+        ...f,
+        holders: CLIENTS.filter((c) => loadOrders(c.id).some((o) => o.lines.some((l) => l.schemeCode === f.code))).length,
+      })).filter((f) => f.holders > 0),
     [],
   );
+  const items = [
+    ...flagged.map((f) => ({
+      key: f.code,
+      tone: "bg-warn-200",
+      title: `${f.flag} at ${f.name}`,
+      detail: `${f.holders} client${f.holders === 1 ? "" : "s"} hold${f.holders === 1 ? "s" : ""} it${
+        held?.get(f.code) ? `, ${formatRupees(Math.round(held.get(f.code)!))} in all` : ""
+      }. Check the fund before the next top-up.`,
+      to: `/funds/${f.code}`,
+      action: "Review fund",
+    })),
+    {
+      key: "tilt",
+      tone: "bg-brand-500",
+      title: "New money leans slightly to equity",
+      detail: "Growth is beating expectations while rates rise, so invest and rebalance plans tilt a little towards equity.",
+      to: "/overview",
+      action: "See why",
+    },
+  ];
   return (
-    <section
-      aria-label="From Intelligence"
-      className="mt-6 flex flex-wrap items-center justify-between gap-x-8 gap-y-3 rounded-xl border border-line bg-paper-2 px-5 py-3.5 motion-safe:animate-rise-in motion-safe:[animation-delay:330ms]"
-    >
-      <div className="min-w-0 flex-1 space-y-1 text-[13px]">
-        <p className="text-ink">
-          <span className="mr-2 inline-flex items-center gap-1.5 font-semibold">
-            <span className="h-1.5 w-1.5 rounded-full bg-brand-500" aria-hidden="true" />
-            Intelligence
-          </span>
-          Growth is beating expectations while rates rise; CORE holds a slight tilt to equity.
-        </p>
-        {flagged.map((f) => (
-          <p key={f.code} className="text-ink-2">
-            <Link to={`/funds/${f.code}`} className="font-semibold text-ink underline decoration-line underline-offset-4 hover:decoration-ink">
-              {f.name}
-            </Link>
-            , held by {f.holders} client{f.holders === 1 ? "" : "s"}, has a {f.flag.toLowerCase()}.
-          </p>
-        ))}
-      </div>
-      <div className="flex shrink-0 items-center gap-4">
-        <span className="text-[13px] text-muted">{PENDING.length} findings to review</span>
-        <Link to="/overview" className="inline-flex h-9 items-center rounded-md bg-ink px-4 text-[13px] font-semibold text-paper transition-colors duration-150 ease-out hover:bg-ink-2">
-          Open Intelligence →
+    <section aria-label="From Intelligence" className="mt-6 rounded-xl border border-line bg-paper motion-safe:animate-rise-in motion-safe:[animation-delay:330ms]">
+      <div className="flex items-baseline justify-between gap-3 px-5 pb-2 pt-4">
+        <h2 className="text-[15px] font-semibold text-ink">For your clients</h2>
+        <Link to="/overview" className="text-[13px] text-muted underline decoration-line underline-offset-4 hover:text-ink">
+          Intelligence overview
         </Link>
       </div>
+      <ul className="divide-y divide-line border-t border-line">
+        {items.map((it) => (
+          <li key={it.key} className="flex items-center gap-4 px-5 py-3">
+            <span className={`h-2 w-2 shrink-0 rounded-full ${it.tone}`} aria-hidden="true" />
+            <div className="min-w-0 flex-1">
+              <p className="text-[13px] font-semibold text-ink">{it.title}</p>
+              <p className="text-[12px] text-muted">{it.detail}</p>
+            </div>
+            <Link to={it.to} className="shrink-0 text-[13px] font-semibold text-ink underline decoration-line underline-offset-4 hover:decoration-ink">
+              {it.action} →
+            </Link>
+          </li>
+        ))}
+      </ul>
     </section>
   );
 }
