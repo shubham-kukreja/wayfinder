@@ -91,9 +91,13 @@ export function FundView() {
         <TabRow options={tabs} value={tab} onChange={setTab} className="border-b-0" />
       </div>
 
-      {built && tab !== "research" && <ScoreBuildUp score={built} profile={profile} />}
       {tab === "overview" && <Overview profile={profile} research={research} code={code} />}
-      {tab === "scores" && <Scores profile={profile} />}
+      {tab === "scores" && (
+        <>
+          {built && <ScoreBuildUp score={built} profile={profile} />}
+          <Scores profile={profile} />
+        </>
+      )}
       {tab === "research" && <Research research={research} />}
     </div>
   );
