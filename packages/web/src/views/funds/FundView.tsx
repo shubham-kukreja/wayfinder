@@ -8,6 +8,8 @@ import { useNavs } from "../../hooks/useNavs.js";
 import { inRange, type Point, type Range } from "../../lib/aum.js";
 import { fundScoresApi, type FundProfile } from "../../lib/coreApi.js";
 import { researchFor, type FundResearch, type ResearchInsight } from "../../lib/fundResearch.js";
+import { finalScore } from "../../lib/fundScore.js";
+import { ScoreBuildUp } from "./ScoreBuildUp.js";
 import { formatSignedPct } from "../../lib/format.js";
 import { FILTER_LABEL, STATUS_LABEL, STATUS_TONE, formatAum, formatDate, formatMetric, formatPct, heatClass, metricLabel } from "./fundFormat.js";
 
@@ -52,6 +54,7 @@ export function FundView() {
     );
   }
   const { score, category, details } = profile;
+  const built = finalScore(score.scheme_code, score.composite);
   const tabs: Array<{ id: Tab; label: string }> = [
     { id: "overview", label: "Overview" },
     { id: "scores", label: "Scores" },
@@ -75,8 +78,12 @@ export function FundView() {
           </p>
         </div>
         <dl className="flex flex-wrap gap-x-10 gap-y-3">
-          <Head label="Rank" value={score.rank ? `#${score.rank}` : "–"} note={score.ranked_of ? `of ${score.ranked_of}` : ""} />
-          <Head label="Score" value={score.composite == null ? "–" : score.composite.toFixed(1)} note={`cutoff ${category.cutoff}`} />
+          <Head label={built ? "Quantitative rank" : "Rank"} value={score.rank ? `#${score.rank}` : "–"} note={score.ranked_of ? `of ${score.ranked_of}` : ""} />
+          <Head
+            label={built ? "Final score" : "Quantitative score"}
+            value={built ? built.final.toFixed(1) : score.composite == null ? "–" : score.composite.toFixed(1)}
+            note={`cutoff ${category.cutoff}`}
+          />
         </dl>
       </header>
 
@@ -84,6 +91,7 @@ export function FundView() {
         <TabRow options={tabs} value={tab} onChange={setTab} className="border-b-0" />
       </div>
 
+      {built && tab !== "research" && <ScoreBuildUp score={built} profile={profile} />}
       {tab === "overview" && <Overview profile={profile} research={research} code={code} />}
       {tab === "scores" && <Scores profile={profile} />}
       {tab === "research" && <Research research={research} />}
@@ -283,7 +291,6 @@ function Commentary({ research }: { research: FundResearch }) {
     <section className="flex h-[794px] flex-col rounded-xl border border-line bg-paper">
       <div className="px-5 pb-3 pt-4">
         <h2 className="text-[15px] font-semibold text-ink">Insights</h2>
-        <p className="mt-1 text-[13px] font-semibold leading-relaxed text-ink">{research.headline}</p>
         <p className="mt-1 text-[13px] leading-relaxed text-ink-2">{research.summary}</p>
         {filters}
       </div>
@@ -433,7 +440,7 @@ function ResearchArticle({ research }: { research: FundResearch }) {
   const { items, filters } = useFiltered(research);
   return (
     <article className="mt-6 max-w-3xl">
-      <h2 className="text-lg font-semibold text-ink">{research.headline}</h2>
+      <h2 className="text-lg font-semibold text-ink">Insights</h2>
       <p className="mt-2 text-[14px] leading-relaxed text-ink-2">{research.summary}</p>
       {filters}
       <ul className="mt-4 space-y-2">

@@ -29,7 +29,6 @@ export interface ResearchInsight {
 
 export interface FundResearch {
   tag: "Manager change" | "Regulatory flag";
-  headline: string;
   summary: string;
   insights: ResearchInsight[];
   watch: string[];
@@ -56,7 +55,6 @@ const IND_AMC: ResearchSource = { label: "INDmoney fund-house page", url: "https
 export const FUND_RESEARCH: Record<string, FundResearch> = {
   "120403": {
     tag: "Manager change",
-    headline: "Category-leading returns, from a concentrated and expensive portfolio",
     summary: "Far ahead of peers since January, with 43 stocks, nearly half the money in ten of them and one listed manager. The strength and the risk come from the same place.",
     insights: [
       { tone: "bad", topic: "Portfolio", title: "Half the money in ten stocks", body: "43 stocks, with the top ten at 49.1% of the fund on 30 September.", sources: [PAW], computed: false },
@@ -88,7 +86,6 @@ export const FUND_RESEARCH: Record<string, FundResearch> = {
   },
   "140228": {
     tag: "Manager change",
-    headline: "A diversified, steady fund in the middle of a team reshuffle",
     summary: "103 stocks and a consistent record, but two of four managers arrived in 2026, assets have slipped for two months and this year has lagged.",
     insights: [
       { tone: "good", topic: "Portfolio", title: "Widely spread", body: "103 stocks; the top five are 13.8% and the top ten 23.7%, so no single holding can do much damage.", sources: [RIGHT], computed: false },
@@ -118,7 +115,6 @@ export const FUND_RESEARCH: Record<string, FundResearch> = {
   },
   "120843": {
     tag: "Regulatory flag",
-    headline: "Concentrated bets, a regulatory shadow and weak returns since 2024",
     summary: "About 23% in Adani group names and 37% in five stocks, from a fund house that faced a SEBI inquiry. Long-term returns remain far ahead of the category.",
     insights: [
       { tone: "bad", topic: "Portfolio", title: "About 23% in Adani group companies", body: "Adani Power 7.6%, Enterprises 7.3%, Green 3.8% and Energy Solutions 4.3% including futures, on 31 October. Our total of the listed lines.", sources: [DEZ, GROWW], computed: false },
