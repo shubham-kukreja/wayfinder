@@ -382,7 +382,13 @@ export function ClientView() {
                         aria-hidden="true"
                       />
                       <span>
-                        <span className="block text-ink">{h.schemeName}</span>
+                        {h.sleeve.startsWith("debt.") ? (
+                          <span className="block text-ink">{h.schemeName}</span>
+                        ) : (
+                          <Link to={`/funds/${h.schemeCode}`} className="block text-ink underline decoration-line underline-offset-4 hover:decoration-ink">
+                            {h.schemeName}
+                          </Link>
+                        )}
                         <span className="text-[12px] text-muted">
                           {h.label}
                         </span>

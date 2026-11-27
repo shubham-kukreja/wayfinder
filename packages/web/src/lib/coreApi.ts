@@ -160,7 +160,34 @@ export const searchApi = {
     coreFetch<{ data: SearchHit[] }>(`/v1/search?q=${encodeURIComponent(q)}&limit=12`, {}, signal).then((r) => r.data),
 };
 
+/** GET /v1/funds/{code}: a scored fund's full profile. */
+export interface FundProfile {
+  run: FundScoreRun;
+  category: FundScoreRanking["category"];
+  score: FundScore;
+  details: {
+    benchmark: string;
+    exit_load_pct: number | null;
+    ter_regular: number | null;
+    aum_date: string | null;
+    risk: Array<{
+      years: number;
+      benchmark?: string;
+      sharpe?: number;
+      sortino?: number;
+      alpha?: number;
+      std_dev?: number;
+      downside_capture?: number;
+      upside_capture?: number;
+      max_drawdown?: number;
+    }>;
+    monthly: Array<{ month: string; report_date: string; returns: Record<string, { direct?: number; regular?: number; benchmark?: number }> }>;
+    managers: Array<{ name: string; start?: string; end?: string }>;
+  };
+}
+
 export const fundScoresApi = {
+  profile: (code: string, signal?: AbortSignal) => coreFetch<FundProfile>(`/v1/funds/${encodeURIComponent(code)}`, {}, signal),
   overview: (signal?: AbortSignal) => coreFetch<FundScoreOverview>("/v1/fund-scores", {}, signal),
   category: (key: string, signal?: AbortSignal) =>
     coreFetch<FundScoreRanking>(`/v1/fund-scores/${encodeURIComponent(key)}`, {}, signal),

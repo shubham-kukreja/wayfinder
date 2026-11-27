@@ -1,4 +1,5 @@
 import { useEffect } from "react";
+import { Link } from "react-router-dom";
 import type { FundScore, FundScoreRanking } from "../../lib/coreApi.js";
 import { Pill } from "../../components/ui/Pill.js";
 import { BookmarkIcon, CheckIcon, CloseIcon } from "./fundIcons.js";
@@ -110,6 +111,13 @@ export function FundDetailPanel({
               ))}
             </ul>
           </section>
+
+          <Link
+            to={`/funds/${fund.scheme_code}`}
+            className="flex h-10 items-center justify-center rounded-md bg-ink text-[13px] font-semibold text-paper transition-colors duration-150 ease-out hover:bg-ink/85"
+          >
+            Open full fund page
+          </Link>
 
           {/* Score breakdown */}
           <section>

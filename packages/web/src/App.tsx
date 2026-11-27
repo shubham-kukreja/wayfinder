@@ -12,6 +12,7 @@ import { HistoryView } from "./views/HistoryView.js";
 import { NotesView } from "./views/NotesView.js";
 import { NoteEditorView } from "./views/NoteEditorView.js";
 import { FundRankingsView } from "./views/funds/FundRankingsView.js";
+import { FundView } from "./views/funds/FundView.js";
 import { ClientsView } from "./views/clients/ClientsView.js";
 import { ClientView } from "./views/clients/ClientView.js";
 import { InvestView } from "./views/clients/InvestView.js";
@@ -52,7 +53,8 @@ export default function App() {
             <Routes>
               <Route path="/" element={<Navigate to="/clients" replace />} />
               <Route path="/overview" element={<OverviewView />} />
-              <Route path="/funds/*" element={<FundRankingsView />} />
+              <Route path="/funds" element={<FundRankingsView />} />
+              <Route path="/funds/:code" element={<FundView />} />
               <Route path="/clients" element={<ClientsView name={user.name ?? user.email.split("@")[0] ?? user.email} />} />
               <Route path="/clients/:id" element={<ClientView />} />
               <Route path="/clients/:id/invest" element={<InvestView />} />

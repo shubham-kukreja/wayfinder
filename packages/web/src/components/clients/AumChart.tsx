@@ -62,12 +62,20 @@ export function AumChart({
   onRange,
   loading,
   ranges = RANGES,
+  label = "AUM",
+  format = formatRupeesCompact,
+  formatExact = (v: number) => formatRupees(Math.round(v)),
 }: {
   points: Point[];
   range: Range;
   /** Omit to hide the range buttons (when the page has its own toggle). */
   onRange?: (r: Range) => void;
   loading?: boolean;
+  /** What the series is, for screen readers. */
+  label?: string;
+  /** Axis and hover formatting (rupee amounts by default). */
+  format?: (v: number) => string;
+  formatExact?: (v: number) => string;
   ranges?: Range[];
 }) {
   const ref = useRef<SVGSVGElement>(null);
@@ -127,7 +135,7 @@ export function AumChart({
             onMouseMove={onMove}
             onMouseLeave={() => setHover(null)}
             role="img"
-            aria-label={`AUM from ${fmtFull(points[0]!.date)} to ${fmtFull(points[points.length - 1]!.date)}`}
+            aria-label={`${label} from ${fmtFull(points[0]!.date)} to ${fmtFull(points[points.length - 1]!.date)}`}
           >
             <defs>
               {/* Altruist's area: soft green, fading to white at the very bottom. */}
@@ -186,7 +194,7 @@ export function AumChart({
                 className="pointer-events-none absolute left-4 -translate-y-1/2 text-[12px] tabular-nums text-muted"
                 style={{ top: `${(geo.y(t) / H) * 100}%` }}
               >
-                {formatRupeesCompact(t)}
+                {format(t)}
               </span>
             ))}
             {geo.xTicks.map((i, k) => (
@@ -209,7 +217,7 @@ export function AumChart({
           >
             <p className="text-muted">{fmtFull(hp.date)}</p>
             <p className="text-[14px] font-semibold tabular-nums text-ink">
-              {formatRupees(Math.round(hp.value))}
+              {formatExact(hp.value)}
             </p>
           </div>
         )}
