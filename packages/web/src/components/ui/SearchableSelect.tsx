@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 
 // A searchable dropdown that reads like the app's own pill+select controls
-// (Overview's "Compare", Data Points' "Source"/"Group by" — bordered pill,
+// (Allocation's "Compare", Data Points' "Source"/"Group by" — bordered pill,
 // bold label, trailing chevron) but with a real custom-rendered options
 // panel and in-app search, since neither existing pattern in the app
 // covers "search over thousands of options": the pill+native-<select>

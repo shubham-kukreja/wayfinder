@@ -26,7 +26,7 @@ const GROUP_LABEL: Record<string, string> = {
 // Recomputes allocation locally rather than trusting snapshot.allocation —
 // that field is a value the server precomputed at fetch time, which can be
 // stale relative to the scores/params in the same payload (the same reason
-// OverviewView and the note widgets both call computeAllocation themselves
+// AllocationView and the note widgets both call computeAllocation themselves
 // instead of reading it off the snapshot).
 /** The "/" palette's data points, sleeves and asset classes, from core's allocation. */
 export function buildCoreCandidates(portfolio: PortfolioAllocation): MentionCandidate[] {

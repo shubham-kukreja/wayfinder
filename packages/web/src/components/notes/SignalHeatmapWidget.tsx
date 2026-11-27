@@ -20,7 +20,7 @@ const HEATMAP_NODE_LABELS: Record<string, string> = {
   "l1.metals": "Metals",
 };
 
-// The same signal x asset-class grid as Overview's "Model drivers" section,
+// The same signal x asset-class grid as Allocation's "Model drivers" section,
 // dropped into a note and kept live the same way AllocationWidget is —
 // it re-fetches and recomputes rather than storing a value at insert time.
 export function SignalHeatmapWidget({ size }: { size: NoteWidgetSize }) {

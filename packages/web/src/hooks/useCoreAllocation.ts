@@ -2,7 +2,7 @@ import { useEffect, useState } from "react";
 import type { Allocation } from "@wayfinder/engine";
 import { loadPortfolioAllocation, toAllocation, type PortfolioAllocation } from "../lib/portfolioApi.js";
 
-// Core's allocation as Overview shows it (published, else the draft), shared
+// Core's allocation as Allocation shows it (published, else the draft), shared
 // by the note editor and its widgets: one request per page load, not one
 // per widget.
 let cached: Promise<PortfolioAllocation> | null = null;

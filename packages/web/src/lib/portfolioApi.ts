@@ -2,7 +2,7 @@ import type { Allocation, SectorNodeId, Snapshot, TiltGroupId, TiltNodeResult } 
 import { NODE_LABELS, SECTOR_NODES, TILT_GROUP_NODES } from "@wayfinder/engine";
 import { CoreApiError, coreFetch } from "./coreApi.js";
 
-// Overview reads its allocation from core-jobs-service
+// Allocation reads its allocation from core-jobs-service
 // (GET /v1/portfolios/{portfolio}/allocation): core's engine computed every
 // number. This module turns that response into the engine's Allocation type,
 // so the page's components render core's results; nothing is recomputed in

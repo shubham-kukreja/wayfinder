@@ -10,8 +10,8 @@ import { NoteWidgetBlock } from "./NoteWidgetBlock.js";
 // of in the side rail.
 const ENTITY_ROUTE: Record<NoteEntityType, (id: string) => string> = {
   datapoint: () => "/model/datapoints",
-  sleeve: () => "/overview",
-  signal: () => "/overview",
+  sleeve: () => "/allocation",
+  signal: () => "/allocation",
   rubric: () => "/model/inputs",
   snapshot: (id) => `/reviews/history?open=${encodeURIComponent(id)}`,
 };

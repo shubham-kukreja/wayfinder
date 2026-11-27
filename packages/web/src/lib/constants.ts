@@ -19,7 +19,7 @@ export const NAV_GROUPS: ReadonlyArray<{ id: string; label: string; routes: read
     id: "intelligence",
     label: "Intelligence",
     routes: [
-      { path: "/overview", label: "Overview" },
+      { path: "/allocation", label: "Allocation" },
       { path: "/funds", label: "Fund Rankings" },
       { path: "/model/signals", label: "Signals" },
       { path: "/model/datapoints", label: "Data Points" },

@@ -53,7 +53,7 @@ export function NoteWidgetBlock({
 }) {
   const render = WIDGET_RENDERERS[widget.widgetType];
 
-  // Same card shell as every section on Overview and Parameters: a plain
+  // Same card shell as every section on Allocation and Parameters: a plain
   // `border border-line bg-paper` box (no radius, no shadow — this app
   // never uses either for a card), with a `bg-paper-2` header strip
   // separated by its own border-bottom rather than the whole card tinted.

@@ -2,7 +2,7 @@ import { AllocationBar } from "../AllocationBar.js";
 import { useCoreAllocation } from "../../hooks/useCoreAllocation.js";
 import type { NoteWidgetSize } from "../../lib/notesApi.js";
 
-// Dropped into a note, this stays live the same way the Overview bar is
+// Dropped into a note, this stays live the same way the Allocation page bar is
 // live: it fetches the current snapshot and recomputes the allocation
 // itself, so a note written today still shows this week's numbers when
 // reopened rather than a value frozen at insert time.

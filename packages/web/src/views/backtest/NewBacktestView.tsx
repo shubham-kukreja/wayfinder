@@ -33,7 +33,7 @@ const PANEL_TAB_OPTIONS: ReadonlyArray<{ id: PanelTab; label: string }> = [
 export function NewBacktestView() {
   const navigate = useNavigate();
   // The model allocation from core: the published one, or the draft while
-  // nothing is published (as Overview shows it).
+  // nothing is published (as Allocation shows it).
   const [liveAllocation, setLiveAllocation] = useState<Allocation | null>(null);
   useEffect(() => {
     loadPortfolioAllocation()
@@ -328,7 +328,7 @@ export function NewBacktestView() {
 
         {/* Minimal read of the selected allocation — a plain segmented bar,
             not the interactive AllocationBar/StickyAllocationBar used on
-            Overview and Parameters, so this page doesn't read as a repeat
+            Allocation and Parameters, so this page doesn't read as a repeat
             of that same widget. The legend below it is deliberately the
             same tinted-chip style as AllocationBar's, per request, just
             without the hover/select interactivity that page doesn't need.

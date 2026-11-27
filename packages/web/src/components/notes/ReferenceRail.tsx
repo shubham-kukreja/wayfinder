@@ -3,8 +3,8 @@ import type { MentionCandidate } from "../../lib/mentionIndex.js";
 
 const ENTITY_ROUTE: Record<MentionCandidate["entityType"], (id: string) => string> = {
   datapoint: () => "/model/datapoints",
-  sleeve: () => "/overview",
-  signal: () => "/overview",
+  sleeve: () => "/allocation",
+  signal: () => "/allocation",
   rubric: () => "/model/overrides",
   snapshot: (id) => `/reviews/history?open=${encodeURIComponent(id)}`,
 };

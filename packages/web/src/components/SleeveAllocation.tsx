@@ -7,7 +7,7 @@ import { formatPct, formatSignedPct } from "../lib/format.js";
 // The "Sleeve allocation" widget: filter tabs over one two-line row per
 // sleeve, in the model's order — swatch, name and status on the first line;
 // the class descriptor, the within-group share and the neutral comparison on
-// the second. Overview uses it as is; the invest flow adds the fund and the
+// the second. Allocation uses it as is; the invest flow adds the fund and the
 // amount under each row (renderDetail).
 
 export type SleeveFilter = "all" | "equity" | "debt" | "metals";
@@ -71,7 +71,7 @@ export function SleeveAllocation({
   /** Defaults to "N sleeves · X% of portfolio". */
   subtitle?: ReactNode;
   action?: ReactNode;
-  /** Clicking a row (Overview opens the calculation). */
+  /** Clicking a row (Allocation opens the calculation). */
   onSelect?: (id: string) => void;
   /** Extra content under a row (the invest flow's fund and amount). */
   renderDetail?: (id: string) => ReactNode;

@@ -34,7 +34,7 @@ import {
 } from "../../lib/clients.js";
 import { formatPct } from "../../lib/format.js";
 
-// Invest more for a client: the amount; the model's sleeves (the Overview
+// Invest more for a client: the amount; the model's sleeves (the Allocation page
 // widget, in the model's order) with one or two funds and the rupees for
 // each; and the order, largest amount first, to confirm.
 
@@ -243,7 +243,7 @@ export function InvestView() {
           </div>
           {plan.allocation ? (
             <div className="mt-8 border-t border-line pt-6">
-              {/* The same allocation display as Overview's top card. */}
+              {/* The same allocation display as Allocation's top card. */}
               <TabRow
                 options={DEPTH_OPTIONS}
                 value={depth}

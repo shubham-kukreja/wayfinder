@@ -1,6 +1,6 @@
 import { useLayoutEffect, useState } from "react";
 import { Navigate, Route, Routes, useLocation } from "react-router-dom";
-import { OverviewView } from "./views/OverviewView.js";
+import { AllocationView } from "./views/AllocationView.js";
 import { NewBacktestView } from "./views/backtest/NewBacktestView.js";
 import { BacktestRunsView } from "./views/backtest/BacktestRunsView.js";
 import { BacktestReportView } from "./views/backtest/BacktestReportView.js";
@@ -52,7 +52,8 @@ export default function App() {
             {pathname.startsWith("/model/") && <DraftStatusBanner />}
             <Routes>
               <Route path="/" element={<Navigate to="/clients" replace />} />
-              <Route path="/overview" element={<OverviewView />} />
+              <Route path="/allocation" element={<AllocationView />} />
+              <Route path="/overview" element={<Navigate to="/allocation" replace />} />
               <Route path="/funds" element={<FundRankingsView />} />
               <Route path="/funds/:code" element={<FundView />} />
               <Route path="/clients" element={<ClientsView name={user.name ?? user.email.split("@")[0] ?? user.email} />} />

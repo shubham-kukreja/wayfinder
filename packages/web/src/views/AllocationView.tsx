@@ -47,7 +47,7 @@ function depthFromSearch(value: string | null): AllocationDepth {
 }
 
 // Labelled by what each depth actually shows rather than "Overview / Detail":
-// "Overview" collided with the page's own name, and the pair now says which
+// "Allocation" collided with the page's own name, and the pair now says which
 // level of the allocation tree is on screen.
 const DEPTH_OPTIONS: ReadonlyArray<{ id: AllocationDepth; label: string }> = [
   { id: "overview", label: "Asset classes" },
@@ -63,9 +63,9 @@ const COMPARE_LABELS: Record<CompareBasis, string> = {
   neutral: "Neutral",
 };
 
-// Overview shows core-jobs-service's allocation: the published run, or the
+// Allocation shows core-jobs-service's allocation: the published run, or the
 // newest run while nothing is published (GET /v1/portfolios/core/allocation).
-export function OverviewView() {
+export function AllocationView() {
   const [state, setState] = useState<{ data: PortfolioAllocation; fallbackUsed: boolean } | null>(null);
   const [error, setError] = useState<string | null>(null);
   useEffect(() => {
@@ -82,12 +82,12 @@ export function OverviewView() {
           Nothing is published yet; showing the shared draft on today’s data.
         </div>
       )}
-      <OverviewBody data={state.data} />
+      <AllocationBody data={state.data} />
     </>
   );
 }
 
-function OverviewBody({ data }: { data: PortfolioAllocation }) {
+function AllocationBody({ data }: { data: PortfolioAllocation }) {
   const [searchParams, setSearchParams] = useSearchParams();
   const snapshot = useMemo(() => inspectorSnapshot(data), [data]);
   const depth = depthFromSearch(searchParams.get("depth"));
@@ -170,7 +170,7 @@ function OverviewBody({ data }: { data: PortfolioAllocation }) {
             <div>
               <div className="flex items-center gap-1.5">
                 <span className="text-[11px] font-bold uppercase leading-4 tracking-eyebrow text-muted">As of</span>
-                {/* Overview serves the published version, not the live draft,
+                {/* Allocation serves the published version, not the live draft,
                     so the exact version behind these numbers is worth being
                     able to check without leaving the page. */}
                 <InfoPopover label="Which version is this?" title="Published version">

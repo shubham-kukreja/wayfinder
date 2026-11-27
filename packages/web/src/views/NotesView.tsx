@@ -29,7 +29,7 @@ function snippet(body: string, max = 160): string {
 // opens full-screen in NoteEditorView rather than inline here, so this
 // view never needs to render more than one note's content at a time.
 // Laid out like every other model surface (DataPointControlCenterView,
-// OverviewView): a bordered header card with an eyebrow + count, a compact
+// AllocationView): a bordered header card with an eyebrow + count, a compact
 // search field, and tight hairline-divided rows rather than floating
 // padded cards.
 export function NotesView() {

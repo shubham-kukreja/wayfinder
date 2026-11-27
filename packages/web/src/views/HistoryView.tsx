@@ -177,7 +177,7 @@ export function HistoryView({ section = "decide" }: { section?: GovernanceSectio
       const result = await publishReview(label.trim() || null, reason.trim() || undefined);
       setLabel("");
       setReason("");
-      setFlash(`Published ${result.diff.totalChanges} changed input${result.diff.totalChanges === 1 ? "" : "s"}. Overview now shows this allocation.`);
+      setFlash(`Published ${result.diff.totalChanges} changed input${result.diff.totalChanges === 1 ? "" : "s"}. The Allocation page now shows it.`);
       refreshReviews();
     } catch (err) {
       setActionError(err instanceof Error ? err.message : String(err));
@@ -198,7 +198,7 @@ export function HistoryView({ section = "decide" }: { section?: GovernanceSectio
     setActionError(null);
     try {
       const result = await publishReview(null, undefined, item.id);
-      setFlash(`Published "${result.label ?? "Unlabelled"}". Overview now shows that allocation.`);
+      setFlash(`Published "${result.label ?? "Unlabelled"}". The Allocation page now shows that version.`);
       refreshReviews();
     } catch (err) {
       setActionError(err instanceof Error ? err.message : String(err));
@@ -214,7 +214,7 @@ export function HistoryView({ section = "decide" }: { section?: GovernanceSectio
       `Revert the working draft to "${item.label ?? "Unlabelled"}" from ${formatDateTime(item.createdAt)}?\n\n` +
         "This restores that entry's parameters and manual overrides, discarding any you have made since. " +
         "Refreshed data is kept — auto-derived scores recompute from the observations you have now. " +
-        "Nothing is published; Overview does not change."
+        "Nothing is published; the Allocation page does not change."
     );
     if (!confirmed) return;
 
@@ -287,7 +287,7 @@ export function HistoryView({ section = "decide" }: { section?: GovernanceSectio
               <p>
                 The model has two states. The <strong className="font-semibold text-ink">draft</strong> moves the moment you
                 refresh data or change a parameter. The <strong className="font-semibold text-ink">published version</strong> is
-                frozen, and it is the only thing Overview reads.
+                frozen, and it is the only thing the Allocation page reads.
               </p>
               <p>
                 Publishing moves one into the other. It exists so the allocation you act on never changes just because you were
@@ -297,7 +297,7 @@ export function HistoryView({ section = "decide" }: { section?: GovernanceSectio
                 <p>
                   <strong className="font-semibold text-ink">Compare &amp; Publish</strong> — everything changed since you last
                   published, and the two ways to act on it. This is the weekly page.{" "}
-                  <strong className="font-semibold text-ink">Save review</strong> freezes a checkpoint and leaves Overview
+                  <strong className="font-semibold text-ink">Save review</strong> freezes a checkpoint and leaves the Allocation page
                   alone; <strong className="font-semibold text-ink">Publish</strong> makes it the allocation of record.
                 </p>
               </div>
@@ -452,7 +452,7 @@ function TimelineTab({
         <p className="text-[15px] text-ink">No versions yet</p>
         <p className="mx-auto mt-1 max-w-md text-[13px] text-muted">
           Saving a review freezes the current state as an immutable entry. Publishing creates the versioned baseline the
-          Overview compares against.
+          The Allocation page compares against.
         </p>
       </div>
     );
@@ -475,7 +475,7 @@ function TimelineTab({
           <span aria-hidden="true" className="absolute bottom-3 left-[5px] top-3 w-px bg-line" />
           {reviews.map((item) => {
             const isViewing = loadedReview?.id === item.id;
-            // Only the newest published entry is the one Overview serves;
+            // Only the newest published entry is the one the Allocation page serves;
             // every earlier published version is superseded history.
             const isActive = item.id === activeId;
             return (
@@ -499,7 +499,7 @@ function TimelineTab({
                       {isActive ? (
                         <span
                           className="shrink-0 rounded-sm bg-brand-700 px-2 py-0.5 text-[11px] font-bold text-paper"
-                          title="This is the version Overview is serving right now"
+                          title="This is the version the Allocation page is serving right now"
                         >
                           Active
                         </span>
@@ -829,18 +829,18 @@ function DecideTab({
             <div>
               <h2 className="text-lg font-semibold text-ink">Commit this state</h2>
               <p className="mt-0.5 max-w-xl text-[13px] text-muted">
-                Saving freezes a checkpoint and leaves Overview untouched. Publishing makes this the allocation of record.
+                Saving freezes a checkpoint and leaves the Allocation page untouched. Publishing makes this the allocation of record.
               </p>
             </div>
             <InfoPopover label="About saving and publishing" title="Save or publish?">
               <p>
                 <strong className="font-semibold text-ink">Save review</strong> freezes the current state as an immutable entry
-                you can return to. Overview does not change. Use it to mark a checkpoint mid-review, or to record a look that
+                you can return to. The Allocation page does not change. Use it to mark a checkpoint mid-review, or to record a look that
                 did not result in a change.
               </p>
               <p>
                 <strong className="font-semibold text-ink">Publish version</strong> freezes the same state and makes it the
-                baseline Overview reads. Use it once the numbers above are what you intend to act on.
+                baseline the Allocation page reads. Use it once the numbers above are what you intend to act on.
               </p>
               <p>
                 Both capture the state at the moment you click, not the state you were looking at earlier — so refresh or
@@ -875,10 +875,10 @@ function DecideTab({
               {draftStatus === null
                 ? " "
                 : !hasBaseline
-                  ? "Nothing has been published yet. Publishing establishes the baseline Overview reads and every future comparison measures against."
+                  ? "Nothing has been published yet. Publishing establishes the baseline the Allocation page reads and every future comparison measures against."
                   : nothingToPublish
                     ? "The draft matches the published version — there is nothing new to publish."
-                    : `Publishing freezes ${draftStatus.diff.totalChanges} changed input${draftStatus.diff.totalChanges === 1 ? "" : "s"} and updates Overview.`}
+                    : `Publishing freezes ${draftStatus.diff.totalChanges} changed input${draftStatus.diff.totalChanges === 1 ? "" : "s"} and updates the Allocation page.`}
             </p>
             <div className="flex shrink-0 items-center gap-2">
               <button

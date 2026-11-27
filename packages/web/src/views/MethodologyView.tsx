@@ -275,7 +275,7 @@ export function MethodologyView() {
         <div className="lg:sticky lg:top-24 lg:self-start">
           <h2 className="font-display text-xl text-ink">From data to allocation</h2>
           <p className="mt-2 text-[15px] leading-[1.6] text-muted">
-            Five steps, in the order they happen. Every weight on the Overview is the output of this sequence.
+            Five steps, in the order they happen. Every weight on the Allocation page is the output of this sequence.
           </p>
         </div>
         <ol className="border-t border-line">
