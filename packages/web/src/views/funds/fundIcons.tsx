@@ -9,13 +9,6 @@ const base = {
   strokeLinejoin: "round" as const,
 };
 
-function Glyph({ d, className = "h-5 w-5" }: { d: string; className?: string }) {
-  return (
-    <svg {...base} className={className} aria-hidden="true">
-      <path d={d} />
-    </svg>
-  );
-}
 
 export function BookmarkIcon({ filled }: { filled: boolean }) {
   return (
@@ -32,12 +25,4 @@ export function SortIcon({ dir }: { dir: "asc" | "desc" | null }) {
       <path d="M5 11L2 7.5h6z" fill="currentColor" opacity={dir === "desc" ? 1 : 0.35} />
     </svg>
   );
-}
-
-export function CloseIcon() {
-  return <Glyph d="M6 6l12 12M18 6L6 18" className="h-4 w-4" />;
-}
-
-export function CheckIcon({ ok }: { ok: boolean }) {
-  return <Glyph d={ok ? "M5 12.5l4.5 4.5L19 7.5" : "M7 7l10 10M17 7L7 17"} className="h-3.5 w-3.5 shrink-0" />;
 }

@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState, type ReactNode } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { Link, useParams } from "react-router-dom";
 import { AumChart } from "../../components/clients/AumChart.js";
 import { Breadcrumb } from "../../components/clients/ui.js";
@@ -84,7 +84,7 @@ export function FundView() {
         <TabRow options={tabs} value={tab} onChange={setTab} className="border-b-0" />
       </div>
 
-      {tab === "overview" && <Overview profile={profile} research={research} onResearch={() => setTab("research")} code={code} />}
+      {tab === "overview" && <Overview profile={profile} research={research} code={code} />}
       {tab === "scores" && <Scores profile={profile} />}
       {tab === "research" && <Research research={research} />}
     </div>
@@ -103,7 +103,7 @@ function Head({ label, value, note }: { label: string; value: string; note?: str
   );
 }
 
-function Overview({ profile, research, onResearch, code }: { profile: FundProfile; research: FundResearch | null; onResearch: () => void; code: string }) {
+function Overview({ profile, research, code }: { profile: FundProfile; research: FundResearch | null; code: string }) {
   const { score, details } = profile;
   const [range, setRange] = useState<Range>("1Y");
   const from = useMemo(fiveYearsAgo, []);
@@ -119,12 +119,6 @@ function Overview({ profile, research, onResearch, code }: { profile: FundProfil
 
   return (
     <>
-      <dl className="mt-6 grid grid-cols-2 rounded-xl border border-line sm:grid-cols-4 sm:divide-x sm:divide-line">
-        <Stat label="Assets" value={formatAum(score.facts.aum_cr)} note={details.aum_date ? `as of ${formatDate(details.aum_date)}` : ""} />
-        <Stat label="Expense ratio" value={score.facts.ter_direct == null ? "–" : `${score.facts.ter_direct.toFixed(2)}%`} note={details.ter_regular == null ? "Direct plan" : `Direct · Regular ${details.ter_regular.toFixed(2)}%`} />
-        <Stat label="Exit load" value={details.exit_load_pct == null ? "–" : `${details.exit_load_pct.toFixed(2)}%`} />
-        <Stat label="10Y rolling return" value={formatPct(score.metrics["rolling_return_10y"])} note="Average of monthly 10-year returns" />
-      </dl>
 
       <div className={`mt-6 grid grid-cols-1 items-start gap-6 ${research ? "lg:grid-cols-[minmax(0,1.2fr)_minmax(0,1fr)]" : ""}`}>
         <div className="min-w-0 space-y-6">
@@ -149,6 +143,12 @@ function Overview({ profile, research, onResearch, code }: { profile: FundProfil
           )}
         </section>
 
+      <dl className="grid grid-cols-2 rounded-xl border border-line sm:grid-cols-4 sm:divide-x sm:divide-line">
+        <Stat label="Assets" value={formatAum(score.facts.aum_cr)} note={details.aum_date ? `as of ${formatDate(details.aum_date)}` : ""} />
+        <Stat label="Expense ratio" value={score.facts.ter_direct == null ? "–" : `${score.facts.ter_direct.toFixed(2)}%`} note={details.ter_regular == null ? "Direct plan" : `Direct · Regular ${details.ter_regular.toFixed(2)}%`} />
+        <Stat label="Exit load" value={details.exit_load_pct == null ? "–" : `${details.exit_load_pct.toFixed(2)}%`} />
+        <Stat label="10Y rolling return" value={formatPct(score.metrics["rolling_return_10y"])} note="Average of monthly 10-year returns" />
+      </dl>
       <section className="rounded-xl border border-line bg-paper">
         <h2 className="px-5 pb-3 pt-4 text-[15px] font-semibold text-ink">Fund managers</h2>
         <ul className="divide-y divide-line border-t border-line">
@@ -170,67 +170,129 @@ function Overview({ profile, research, onResearch, code }: { profile: FundProfil
         </p>
       </section>
         </div>
-        {research && <Commentary research={research} onResearch={onResearch} />}
+        {research && <Commentary research={research} />}
       </div>
     </>
   );
 }
 
 const TONE = {
-  good: { box: "border-brand-500 bg-brand-50/50", mark: "text-brand-800", sign: "+", word: "In favour" },
-  bad: { box: "border-danger-500 bg-danger-50/50", mark: "text-danger-500", sign: "−", word: "Against" },
+  good: { box: "border-brand-500 bg-brand-50/50 hover:bg-brand-50", mark: "text-brand-800", sign: "+", word: "In favour" },
+  bad: { box: "border-danger-500 bg-danger-50/50 hover:bg-danger-50", mark: "text-danger-500", sign: "−", word: "Against" },
+  neutral: { box: "border-line bg-paper-2/60 hover:bg-paper-2", mark: "text-muted", sign: "•", word: "To know" },
 } as const;
 
-function Insight({ item, children }: { item: ResearchInsight; children?: ReactNode }) {
+const SOURCE_LINK = "underline decoration-line underline-offset-4 transition-colors duration-150 ease-out hover:text-ink";
+
+/**
+ * One insight. The whole card opens its first source in a new tab (the title
+ * link is stretched over it); further sources are their own links on top.
+ */
+function Insight({ item }: { item: ResearchInsight }) {
   const t = TONE[item.tone];
+  const [main, ...more] = item.sources;
   return (
-    <li className={`border-l-2 px-4 py-3 ${t.box}`}>
+    <li className={`relative border-l-2 px-4 py-3 transition-colors duration-150 ease-out focus-within:ring-2 focus-within:ring-ink ${t.box}`}>
+      <p className="pl-[18px] text-[11px] text-muted">{item.topic}</p>
       <h3 className="flex gap-2 text-[13px] font-semibold text-ink">
         {/* A sign as well as the colour, so the tone does not rest on colour alone. */}
         <span className={`w-2.5 shrink-0 ${t.mark}`} aria-hidden="true">
           {t.sign}
         </span>
-        <span>
-          <span className="sr-only">{t.word}: </span>
-          {item.title}
-        </span>
+        {main ? (
+          <a href={main.url} target="_blank" rel="noreferrer" className="outline-none after:absolute after:inset-0 after:content-['']">
+            <span className="sr-only">{t.word}: </span>
+            {item.title}
+            <span aria-hidden="true" className="ml-1 font-normal text-muted">
+              ↗
+            </span>
+          </a>
+        ) : (
+          <span>{item.title}</span>
+        )}
       </h3>
       <p className="mt-1 pl-[18px] text-[13px] leading-relaxed text-ink-2">{item.body}</p>
-      {children}
+      <p className="mt-2 pl-[18px] text-[12px] text-muted">
+        {item.computed && "Our figure, from NAVs · compare: "}
+        {[main, ...more].map(
+          (src, i) =>
+            src && (
+              <span key={src.url}>
+                {i > 0 && " · "}
+                <a href={src.url} target="_blank" rel="noreferrer" className={`relative z-10 ${SOURCE_LINK}`}>
+                  {src.label}
+                </a>
+                {!src.checked && " (not opened: seen in search results only)"}
+              </span>
+            ),
+        )}
+      </p>
     </li>
   );
 }
 
-function Commentary({ research, onResearch }: { research: FundResearch; onResearch: () => void }) {
-  const [show, setShow] = useState<"all" | "good" | "bad">("all");
-  const count = (t: "good" | "bad") => research.insights.filter((i) => i.tone === t).length;
-  const items = research.insights.filter((i) => show === "all" || i.tone === show);
-  return (
-    <section className="rounded-xl border border-line bg-paper">
-      <div className="px-5 pb-3 pt-4">
-        <h2 className="text-[15px] font-semibold text-ink">Commentary</h2>
-        <p className="mt-1 text-[13px] leading-relaxed text-ink-2">{research.summary}</p>
-        <TabRow
-          className="mt-3"
-          options={[
-            { id: "all", label: `All ${research.insights.length}` },
-            { id: "good", label: `In favour ${count("good")}` },
-            { id: "bad", label: `Against ${count("bad")}` },
-          ]}
-          value={show}
-          onChange={setShow}
-        />
+const TONES = ["all", "good", "bad", "neutral"] as const;
+const TONE_LABEL = { all: "All", good: "In favour", bad: "Against", neutral: "To know" } as const;
+
+/** For, against and to-know in turn, so the first screen shows both sides. */
+function interleave(list: ResearchInsight[]): ResearchInsight[] {
+  const queues = (["good", "bad", "neutral"] as const).map((t) => list.filter((i) => i.tone === t));
+  const out: ResearchInsight[] = [];
+  while (out.length < list.length) for (const q of queues) if (q.length > 0) out.push(q.shift()!);
+  return out;
+}
+
+/** Insights filtered by tone and topic. */
+function useFiltered(research: FundResearch) {
+  const [tone, setTone] = useState<(typeof TONES)[number]>("all");
+  const [topic, setTopic] = useState<string>("All topics");
+  const topics = ["All topics", ...new Set(research.insights.map((i) => i.topic))];
+  const matching = research.insights.filter((i) => (tone === "all" || i.tone === tone) && (topic === "All topics" || i.topic === topic));
+  const items = tone === "all" ? interleave(matching) : matching;
+  const filters = (
+    <>
+      <TabRow
+        className="mt-3"
+        options={TONES.map((t) => ({ id: t, label: `${TONE_LABEL[t]} ${research.insights.filter((i) => t === "all" || i.tone === t).length}` }))}
+        value={tone}
+        onChange={setTone}
+      />
+      <div className="mt-3 flex flex-wrap gap-1" role="group" aria-label="Topic">
+        {topics.map((t) => (
+          <button
+            key={t}
+            type="button"
+            onClick={() => setTopic(t)}
+            aria-pressed={t === topic}
+            className={`h-7 rounded-md px-2 text-[12px] font-semibold transition-colors duration-150 ease-out ${t === topic ? "bg-ink text-paper" : "text-muted hover:text-ink"}`}
+          >
+            {t}
+          </button>
+        ))}
       </div>
-      <ul className="space-y-2 px-3 pb-3">
+    </>
+  );
+  return { items, filters, key: `${tone}:${topic}` };
+}
+
+function Commentary({ research }: { research: FundResearch }) {
+  const { items, filters, key } = useFiltered(research);
+  return (
+    <section className="flex h-[794px] flex-col rounded-xl border border-line bg-paper">
+      <div className="px-5 pb-3 pt-4">
+        <h2 className="text-[15px] font-semibold text-ink">{research.headline}</h2>
+        <p className="mt-1 text-[13px] leading-relaxed text-ink-2">{research.summary}</p>
+        {filters}
+      </div>
+      {/* Keyed by the filter, so a new filter starts at the top. */}
+      <ul key={key} className="min-h-0 flex-1 space-y-2 overflow-y-auto overscroll-contain border-t border-line p-3" tabIndex={0} aria-label="Insights">
         {items.map((i) => (
           <Insight key={i.title} item={i} />
         ))}
+        {items.length === 0 && <li className="px-2 py-3 text-[13px] text-muted">Nothing here for this filter</li>}
       </ul>
       <p className="border-t border-line px-5 py-3 text-[12px] text-muted">
-        Written {formatDate(research.asOf)}; peer figures to 26 Nov 2026.{" "}
-        <button type="button" onClick={onResearch} className="font-semibold text-ink underline decoration-line underline-offset-4">
-          Sources
-        </button>
+        {items.length} of {research.insights.length} · written {formatDate(research.asOf)} · click a card to open its source
       </p>
     </section>
   );
@@ -361,27 +423,19 @@ function Research({ research }: { research: FundResearch | null }) {
       </p>
     );
   }
+  return <ResearchArticle research={research} />;
+}
+
+function ResearchArticle({ research }: { research: FundResearch }) {
+  const { items, filters } = useFiltered(research);
   return (
     <article className="mt-6 max-w-3xl">
       <h2 className="text-lg font-semibold text-ink">{research.headline}</h2>
       <p className="mt-2 text-[14px] leading-relaxed text-ink-2">{research.summary}</p>
-      <ul className="mt-6 space-y-2">
-        {research.insights.map((p) => (
-          <Insight key={p.title} item={p}>
-            <p className="mt-2 pl-[18px] text-[12px] text-muted">
-              {p.sources.length === 0
-                ? "Computed from core's fund data"
-                : p.sources.map((src, i) => (
-                    <span key={src.url}>
-                      {i > 0 && " · "}
-                      <a href={src.url} target="_blank" rel="noreferrer" className="underline decoration-line underline-offset-4 hover:text-ink">
-                        {src.label}
-                      </a>
-                      {!src.checked && " (not opened: seen in search results only)"}
-                    </span>
-                  ))}
-            </p>
-          </Insight>
+      {filters}
+      <ul className="mt-4 space-y-2">
+        {items.map((p) => (
+          <Insight key={p.title} item={p} />
         ))}
       </ul>
       <h3 className="mt-6 text-[14px] font-semibold text-ink">What to watch</h3>

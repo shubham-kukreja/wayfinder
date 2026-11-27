@@ -1,8 +1,7 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { useSearchParams } from "react-router-dom";
+import { useNavigate, useSearchParams } from "react-router-dom";
 import { CoreApiError, fundScoresApi, type FundScore, type FundScoreOverview, type FundScoreRanking } from "../../lib/coreApi.js";
 import { resetCoreSession } from "../../components/CoreSessionGate.js";
-import { FundDetailPanel } from "./FundDetailPanel.js";
 import { RankingTable } from "./RankingTable.js";
 import { formatDate } from "./fundFormat.js";
 
@@ -45,7 +44,7 @@ export function FundRankingsView() {
   const [params, setParams] = useSearchParams();
   const [saved, setSaved] = useState<Set<string>>(loadSaved);
   const [shortlistOnly, setShortlistOnly] = useState(false);
-  const [selected, setSelected] = useState<FundScore | null>(null);
+  const navigate = useNavigate();
 
   // Rendered inside CoreSessionGate; a 401 here means the session expired.
   const onAuthError = useCallback((e: unknown) => {
@@ -104,7 +103,6 @@ export function FundRankingsView() {
   }, []);
 
   const selectCategory = (key: string) => {
-    setSelected(null);
     setParams({ c: key }, { replace: true });
   };
 
@@ -187,8 +185,8 @@ export function FundRankingsView() {
               saved={saved}
               onToggleSaved={toggleSaved}
               shortlistOnly={shortlistOnly}
-              onSelect={setSelected}
-              selectedCode={selected?.scheme_code ?? null}
+              onSelect={(f: FundScore) => navigate(`/funds/${f.scheme_code}`)}
+              selectedCode={null}
             />
           </div>
         )}
@@ -206,9 +204,6 @@ export function FundRankingsView() {
         )}
       </section>
 
-      {selected && ranking && (
-        <FundDetailPanel fund={selected} ranking={ranking} saved={saved.has(selected.scheme_code)} onToggleSaved={toggleSaved} onClose={() => setSelected(null)} />
-      )}
     </div>
   );
 }
