@@ -1,24 +1,12 @@
 import { useState } from "react";
 import { NavLink } from "react-router-dom";
-import { ALLOCATION_ROUTES, BACKTESTING_ROUTES, CLIENTS_ROUTES, FUNDS_ROUTES, GOVERNANCE_ROUTES, MODEL_ROUTES, NOTES_ROUTE, REFERENCE_ROUTES } from "../../lib/constants.js";
+import { METHODOLOGY_ROUTE, NAV_GROUPS, NOTES_ROUTE } from "../../lib/constants.js";
 
 // Persistent left rail: wordmark up top, collapsible route groups beneath,
 // and a collapse affordance that narrows the rail to icons-off/labels-off.
 // Links are quiet by default and only go ink-dark plus a tint when active —
 // the rail never competes with the content area for attention.
-//
-// The groups mirror how the system actually splits: Allocation is the
-// published answer, Model is the draft you tune, Backtesting is a separate
-// what-if workspace with its own run queue, Governance is the gate between
-// draft and published. Methodology sits outside them as reference.
-const GROUPS: Array<{ id: string; label: string; routes: readonly { path: string; label: string }[] }> = [
-  { id: "clients", label: "Clients", routes: CLIENTS_ROUTES },
-  { id: "allocation", label: "Allocation", routes: ALLOCATION_ROUTES },
-  { id: "funds", label: "Funds", routes: FUNDS_ROUTES },
-  { id: "model", label: "Model", routes: MODEL_ROUTES },
-  { id: "backtesting", label: "Backtesting", routes: BACKTESTING_ROUTES },
-  { id: "governance", label: "Governance", routes: GOVERNANCE_ROUTES },
-];
+
 
 function ChevronIcon({ open }: { open: boolean }) {
   return (
@@ -38,18 +26,18 @@ function ChevronIcon({ open }: { open: boolean }) {
 }
 
 export function Sidebar({ collapsed, onToggle }: { collapsed: boolean; onToggle: () => void }) {
-  const [openGroups, setOpenGroups] = useState<Record<string, boolean>>({ allocation: true, funds: true, model: true, backtesting: true, governance: true });
+  const [openGroups, setOpenGroups] = useState<Record<string, boolean>>({});
 
   // One element across both states rather than two separate returns: React
   // then updates this node's width instead of swapping nodes, which is what
   // lets the width actually transition.
   return (
     <aside
-      className={`sticky top-0 hidden h-screen shrink-0 overflow-y-auto border-r border-line bg-paper transition-[width] duration-150 ease-in-out lg:block ${
+      className={`sticky top-0 hidden h-screen shrink-0 flex-col border-r border-line bg-paper transition-[width] duration-150 ease-in-out lg:flex ${
         collapsed ? "w-14" : "w-56"
       }`}
     >
-      <div className={`flex h-[77px] items-center ${collapsed ? "justify-center border-b border-line" : "justify-between px-5"}`}>
+      <div className={`flex h-[77px] shrink-0 items-center ${collapsed ? "justify-center border-b border-line" : "justify-between px-5"}`}>
         {!collapsed && (
           <NavLink to="/clients" className="font-display text-lg font-extrabold tracking-display text-ink">
             CORE.
@@ -71,8 +59,8 @@ export function Sidebar({ collapsed, onToggle }: { collapsed: boolean; onToggle:
       </div>
 
       {!collapsed && (
-        <nav className="px-3 pb-8">
-          {GROUPS.map((group) => {
+        <nav className="min-h-0 flex-1 overflow-y-auto px-3 pb-3">
+          {NAV_GROUPS.map((group) => {
             const open = openGroups[group.id] ?? true;
             return (
               <div key={group.id} className="mb-1">
@@ -106,9 +94,6 @@ export function Sidebar({ collapsed, onToggle }: { collapsed: boolean; onToggle:
             );
           })}
 
-          {/* Flat link, not a group: there is only one Notes surface today,
-              so a chevron that opens to reveal a single child labelled
-              "Notes" again would just be a wrapper around itself. */}
           <NavLink
             to={NOTES_ROUTE.path}
             className={({ isActive }) =>
@@ -120,25 +105,23 @@ export function Sidebar({ collapsed, onToggle }: { collapsed: boolean; onToggle:
             {NOTES_ROUTE.label}
           </NavLink>
 
-          {/* Reference sits under a rule with no group heading of its own:
-              it is not a state of the model, so giving it a peer heading
-              would imply it belongs to the same sequence as the rest. */}
-          <div className="mt-3 border-t border-line pt-3">
-            {REFERENCE_ROUTES.map((route) => (
-              <NavLink
-                key={route.path}
-                to={route.path}
-                className={({ isActive }) =>
-                  `block rounded-sm px-2 py-1.5 text-[13px] transition-colors duration-100 ease-in ${
-                    isActive ? "bg-paper-2 font-semibold text-ink" : "text-muted hover:bg-paper-2 hover:text-ink"
-                  }`
-                }
-              >
-                {route.label}
-              </NavLink>
-            ))}
-          </div>
         </nav>
+      )}
+
+      {/* Outside the scrolling list, so it stays at the foot of the rail. */}
+      {!collapsed && (
+        <div className="shrink-0 border-t border-line p-3">
+          <NavLink
+            to={METHODOLOGY_ROUTE.path}
+            className={({ isActive }) =>
+              `block rounded-sm px-2 py-1.5 text-[13px] transition-colors duration-100 ease-in ${
+                isActive ? "bg-paper-2 font-semibold text-ink" : "text-muted hover:bg-paper-2 hover:text-ink"
+              }`
+            }
+          >
+            {METHODOLOGY_ROUTE.label}
+          </NavLink>
+        </div>
       )}
     </aside>
   );
