@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useState, type ReactNode } from "react";
 import { Link, useParams } from "react-router-dom";
 import { AumChart } from "../../components/clients/AumChart.js";
 import { Breadcrumb } from "../../components/clients/ui.js";
@@ -7,7 +7,7 @@ import { TabRow } from "../../components/ui/TabRow.js";
 import { useNavs } from "../../hooks/useNavs.js";
 import { inRange, type Point, type Range } from "../../lib/aum.js";
 import { fundScoresApi, type FundProfile } from "../../lib/coreApi.js";
-import { researchFor, type FundResearch } from "../../lib/fundResearch.js";
+import { researchFor, type FundResearch, type ResearchInsight } from "../../lib/fundResearch.js";
 import { formatSignedPct } from "../../lib/format.js";
 import { FILTER_LABEL, STATUS_LABEL, STATUS_TONE, formatAum, formatDate, formatMetric, formatPct, heatClass, metricLabel } from "./fundFormat.js";
 
@@ -16,7 +16,6 @@ import { FILTER_LABEL, STATUS_LABEL, STATUS_TONE, formatAum, formatDate, formatM
 // from core (GET /v1/funds/{code}); the commentary is static (lib/fundResearch).
 
 type Tab = "overview" | "scores" | "research";
-const PERIODS = ["1y", "3y", "5y", "10y"] as const;
 const NAV_RANGES: Range[] = ["1M", "6M", "YTD", "1Y", "5Y"];
 
 const fiveYearsAgo = () => {
@@ -106,7 +105,6 @@ function Head({ label, value, note }: { label: string; value: string; note?: str
 
 function Overview({ profile, research, onResearch, code }: { profile: FundProfile; research: FundResearch | null; onResearch: () => void; code: string }) {
   const { score, details } = profile;
-  const last = details.monthly[details.monthly.length - 1];
   const [range, setRange] = useState<Range>("1Y");
   const from = useMemo(fiveYearsAgo, []);
   const codes = useMemo(() => [code], [code]);
@@ -121,16 +119,6 @@ function Overview({ profile, research, onResearch, code }: { profile: FundProfil
 
   return (
     <>
-      {research && (
-        <section className="mt-6 border-l-2 border-ink bg-paper-2 px-5 py-4">
-          <p className="text-[15px] font-semibold text-ink">{research.headline}</p>
-          <p className="mt-1 max-w-3xl text-[13px] leading-relaxed text-ink-2">{research.summary}</p>
-          <button type="button" onClick={onResearch} className="mt-2 text-[13px] font-semibold text-ink underline decoration-line underline-offset-4">
-            Read the research
-          </button>
-        </section>
-      )}
-
       <dl className="mt-6 grid grid-cols-2 rounded-xl border border-line sm:grid-cols-4 sm:divide-x sm:divide-line">
         <Stat label="Assets" value={formatAum(score.facts.aum_cr)} note={details.aum_date ? `as of ${formatDate(details.aum_date)}` : ""} />
         <Stat label="Expense ratio" value={score.facts.ter_direct == null ? "–" : `${score.facts.ter_direct.toFixed(2)}%`} note={details.ter_regular == null ? "Direct plan" : `Direct · Regular ${details.ter_regular.toFixed(2)}%`} />
@@ -138,7 +126,8 @@ function Overview({ profile, research, onResearch, code }: { profile: FundProfil
         <Stat label="10Y rolling return" value={formatPct(score.metrics["rolling_return_10y"])} note="Average of monthly 10-year returns" />
       </dl>
 
-      <div className="mt-6 grid grid-cols-1 items-start gap-6 lg:grid-cols-[minmax(0,1.5fr)_minmax(0,1fr)]">
+      <div className={`mt-6 grid grid-cols-1 items-start gap-6 ${research ? "lg:grid-cols-[minmax(0,1.2fr)_minmax(0,1fr)]" : ""}`}>
+        <div className="min-w-0 space-y-6">
         <section className="overflow-hidden rounded-xl border border-line bg-paper">
           <div className="flex items-baseline justify-between px-5 pb-3 pt-4">
             <h2 className="text-[15px] font-semibold text-ink">NAV</h2>
@@ -160,44 +149,7 @@ function Overview({ profile, research, onResearch, code }: { profile: FundProfil
           )}
         </section>
 
-        <section className="rounded-xl border border-line bg-paper">
-          <div className="px-5 pb-3 pt-4">
-            <h2 className="text-[15px] font-semibold text-ink">Returns against the benchmark</h2>
-            <p className="mt-1 text-[12px] text-muted">Annualised, Direct plan{last ? `, as of ${formatDate(last.report_date)}` : ""}</p>
-          </div>
-          <table className="w-full text-[13px]">
-            <thead>
-              <tr className="border-y border-line text-[12px] text-muted">
-                <th className="px-5 py-2 text-left font-normal">Period</th>
-                <th className="px-3 py-2 text-right font-normal">Fund</th>
-                <th className="px-3 py-2 text-right font-normal">Benchmark</th>
-                <th className="px-5 py-2 text-right font-normal">Gap</th>
-              </tr>
-            </thead>
-            <tbody>
-              {PERIODS.map((p) => {
-                const r = last?.returns[p];
-                const gap = r?.direct != null && r.benchmark != null ? r.direct - r.benchmark : null;
-                return (
-                  <tr key={p} className="border-b border-line last:border-0">
-                    <td className="px-5 py-2.5 text-ink-2">{p.toUpperCase()}</td>
-                    <td className="px-3 py-2.5 text-right font-semibold tabular-nums text-ink">{formatPct(r?.direct)}</td>
-                    <td className="px-3 py-2.5 text-right tabular-nums text-ink-2">{formatPct(r?.benchmark)}</td>
-                    <td className={`px-5 py-2.5 text-right tabular-nums ${gap == null ? "text-muted" : gap >= 0 ? "text-brand-800" : "text-danger-500"}`}>
-                      {gap == null ? "–" : `${gap >= 0 ? "+" : "−"}${Math.abs(gap).toFixed(1)}`}
-                    </td>
-                  </tr>
-                );
-              })}
-            </tbody>
-          </table>
-          {last && PERIODS.every((p) => last.returns[p]?.benchmark == null) && (
-            <p className="border-t border-line px-5 py-3 text-[12px] text-muted">The data vendor reports no benchmark returns for this fund.</p>
-          )}
-        </section>
-      </div>
-
-      <section className="mt-6 rounded-xl border border-line bg-paper">
+      <section className="rounded-xl border border-line bg-paper">
         <h2 className="px-5 pb-3 pt-4 text-[15px] font-semibold text-ink">Fund managers</h2>
         <ul className="divide-y divide-line border-t border-line">
           {current.map((m) => (
@@ -217,7 +169,70 @@ function Overview({ profile, research, onResearch, code }: { profile: FundProfil
           From the data vendor, which can lag announcements and often misstates leaving dates, so none are shown. See Research for announced changes.
         </p>
       </section>
+        </div>
+        {research && <Commentary research={research} onResearch={onResearch} />}
+      </div>
     </>
+  );
+}
+
+const TONE = {
+  good: { box: "border-brand-500 bg-brand-50/50", mark: "text-brand-800", sign: "+", word: "In favour" },
+  bad: { box: "border-danger-500 bg-danger-50/50", mark: "text-danger-500", sign: "−", word: "Against" },
+} as const;
+
+function Insight({ item, children }: { item: ResearchInsight; children?: ReactNode }) {
+  const t = TONE[item.tone];
+  return (
+    <li className={`border-l-2 px-4 py-3 ${t.box}`}>
+      <h3 className="flex gap-2 text-[13px] font-semibold text-ink">
+        {/* A sign as well as the colour, so the tone does not rest on colour alone. */}
+        <span className={`w-2.5 shrink-0 ${t.mark}`} aria-hidden="true">
+          {t.sign}
+        </span>
+        <span>
+          <span className="sr-only">{t.word}: </span>
+          {item.title}
+        </span>
+      </h3>
+      <p className="mt-1 pl-[18px] text-[13px] leading-relaxed text-ink-2">{item.body}</p>
+      {children}
+    </li>
+  );
+}
+
+function Commentary({ research, onResearch }: { research: FundResearch; onResearch: () => void }) {
+  const [show, setShow] = useState<"all" | "good" | "bad">("all");
+  const count = (t: "good" | "bad") => research.insights.filter((i) => i.tone === t).length;
+  const items = research.insights.filter((i) => show === "all" || i.tone === show);
+  return (
+    <section className="rounded-xl border border-line bg-paper">
+      <div className="px-5 pb-3 pt-4">
+        <h2 className="text-[15px] font-semibold text-ink">Commentary</h2>
+        <p className="mt-1 text-[13px] leading-relaxed text-ink-2">{research.summary}</p>
+        <TabRow
+          className="mt-3"
+          options={[
+            { id: "all", label: `All ${research.insights.length}` },
+            { id: "good", label: `In favour ${count("good")}` },
+            { id: "bad", label: `Against ${count("bad")}` },
+          ]}
+          value={show}
+          onChange={setShow}
+        />
+      </div>
+      <ul className="space-y-2 px-3 pb-3">
+        {items.map((i) => (
+          <Insight key={i.title} item={i} />
+        ))}
+      </ul>
+      <p className="border-t border-line px-5 py-3 text-[12px] text-muted">
+        Written {formatDate(research.asOf)}; peer figures to 26 Nov 2026.{" "}
+        <button type="button" onClick={onResearch} className="font-semibold text-ink underline decoration-line underline-offset-4">
+          Sources
+        </button>
+      </p>
+    </section>
   );
 }
 
@@ -350,27 +365,25 @@ function Research({ research }: { research: FundResearch | null }) {
     <article className="mt-6 max-w-3xl">
       <h2 className="text-lg font-semibold text-ink">{research.headline}</h2>
       <p className="mt-2 text-[14px] leading-relaxed text-ink-2">{research.summary}</p>
-      <ol className="mt-6 divide-y divide-line border-y border-line">
-        {research.points.map((p) => (
-          <li key={p.title} className="py-4">
-            <h3 className="text-[14px] font-semibold text-ink">{p.title}</h3>
-            <p className="mt-1 text-[13px] leading-relaxed text-ink-2">{p.body}</p>
-            <p className="mt-2 text-[12px] text-muted">
+      <ul className="mt-6 space-y-2">
+        {research.insights.map((p) => (
+          <Insight key={p.title} item={p}>
+            <p className="mt-2 pl-[18px] text-[12px] text-muted">
               {p.sources.length === 0
-                ? "From core's fund data and our reading of it"
-                : p.sources.map((s, i) => (
-                    <span key={s.url}>
+                ? "Computed from core's fund data"
+                : p.sources.map((src, i) => (
+                    <span key={src.url}>
                       {i > 0 && " · "}
-                      <a href={s.url} target="_blank" rel="noreferrer" className="underline decoration-line underline-offset-4 hover:text-ink">
-                        {s.label}
+                      <a href={src.url} target="_blank" rel="noreferrer" className="underline decoration-line underline-offset-4 hover:text-ink">
+                        {src.label}
                       </a>
-                      {!s.checked && " (not opened: seen in search results only)"}
+                      {!src.checked && " (not opened: seen in search results only)"}
                     </span>
                   ))}
             </p>
-          </li>
+          </Insight>
         ))}
-      </ol>
+      </ul>
       <h3 className="mt-6 text-[14px] font-semibold text-ink">What to watch</h3>
       <ul className="mt-2 list-disc space-y-1 pl-5 text-[13px] text-ink-2">
         {research.watch.map((w) => (
