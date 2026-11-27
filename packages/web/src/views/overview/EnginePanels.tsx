@@ -1,6 +1,6 @@
 import type { ReactNode } from "react";
 import { Link } from "react-router-dom";
-import { REGIME, SCENARIOS, SECTORS, STANCE, THEMES, WATCHED_FUNDS, type EngineId } from "../../lib/overviewData.js";
+import { REGIME, SCENARIOS, SECTORS, SLEEVES, STANCE, THEMES, WATCHED_FUNDS, type EngineId } from "../../lib/overviewData.js";
 
 // What each engine module found, shown under the module tiles.
 
@@ -76,25 +76,22 @@ function Regime() {
 
 function Outlook() {
   return (
-    <Frame title="Slight tilt to equity" note="Asset class scores and weights against the policy-neutral mix." link={{ to: "/allocation", label: "Allocation" }}>
-      <Table head={["Asset class", "Score", "Weight", "Neutral", "Tilt"]}>
-        {STANCE.map((s) => (
+    <Frame title="Sleeve outlook" note="Each sleeve's score from its drivers, with what helps and hurts it most." link={{ to: "/allocation", label: "Allocation" }}>
+      <Table head={["Sleeve", "Score", "Strongest", "Weakest", "Tilt"]}>
+        {SLEEVES.map((s) => (
           <tr key={s.name}>
-            <td className="px-5 py-3 font-semibold text-ink">
-              <span className="mr-2 inline-block h-2.5 w-2.5" style={{ backgroundColor: s.color }} aria-hidden="true" />
-              {s.name}
-            </td>
-            <td className="px-5 py-3">
+            <td className="px-5 py-2.5 font-semibold text-ink">{s.name}</td>
+            <td className="px-5 py-2.5">
               <span className="flex items-center gap-3 tabular-nums text-ink">
                 <span className="w-5">{s.score}</span>
-                <span className="h-1.5 w-28 bg-paper-2" aria-hidden="true">
-                  <span className="block h-full" style={{ width: `${s.score}%`, backgroundColor: s.color }} />
+                <span className="h-1.5 w-24 bg-paper-2" aria-hidden="true">
+                  <span className={`block h-full ${s.score >= 60 ? "bg-brand-500" : s.score >= 45 ? "bg-ink-2/40" : "bg-danger-500"}`} style={{ width: `${s.score}%` }} />
                 </span>
               </span>
             </td>
-            <td className="px-5 py-3 tabular-nums text-ink">{s.weight.toFixed(1)}%</td>
-            <td className="px-5 py-3 tabular-nums text-muted">{s.neutral.toFixed(1)}%</td>
-            <td className={`px-5 py-3 font-semibold tabular-nums ${moveTone(s.weight - s.neutral)}`}>{signed(s.weight - s.neutral)}</td>
+            <td className="px-5 py-2.5 text-ink-2">{s.strongest}</td>
+            <td className="px-5 py-2.5 text-ink-2">{s.weakest}</td>
+            <td className={`px-5 py-2.5 font-semibold tabular-nums ${moveTone(s.weight - s.neutral)}`}>{signed(s.weight - s.neutral)}</td>
           </tr>
         ))}
       </Table>
