@@ -71,7 +71,10 @@ export function segmentColor(id: string, allocation?: Allocation): string {
     const match = segmentsForDepth(allocation, "detail").find((segment) => segment.id === id);
     if (match) return match.color;
   }
-  return isSleeveId(id) ? SLEEVE_FALLBACK_COLOR : FALLBACK_COLOR;
+  if (isSleeveId(id)) return SLEEVE_FALLBACK_COLOR;
+  // A sleeve the shown allocation does not hold keeps its family's hue.
+  const family = PARENT_BY_ROLLUP_ID[id];
+  return family && family !== "l1" ? FAMILY_RAMPS[family][1]! : FALLBACK_COLOR;
 }
 
 // Swatch styling for anything outside the bar that needs to key back to it
@@ -106,6 +109,8 @@ const PARENT_BY_ROLLUP_ID: Record<string, TiltGroupId> = {
   "equity.small": "equity",
   "equity.intl": "equity",
   "debt.liquid": "debt",
+  "debt.short": "debt",
+  "debt.arbitrage": "debt",
   "debt.corporate": "debt",
   "debt.gilt": "debt",
   "metals.gold": "metals",

@@ -1,9 +1,9 @@
 // Baskets are the client archetypes (Archetype Table v1): design inputs for
 // the model portfolios, answering "who is each model portfolio for?". Each
 // is defined on time horizon, risk capacity, primary goal and liquidity
-// needs. `profile` is the core risk profile (model portfolio) serving the
-// archetype. They come from core (GET /v1/baskets) with the clients
-// (lib/clients.ts).
+// needs. They come from core (GET /v1/baskets) with the clients
+// (lib/clients.ts); the model portfolio serving each one is core's too
+// (GET /v1/model-portfolios).
 
 export interface Basket {
   id: string;

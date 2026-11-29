@@ -42,8 +42,9 @@ function slotAmounts(l: PlanLine, ranked: number): number[] {
  * the model's sleeve order, with one or two funds per sleeve: the top of the
  * sleeve's Fund Rankings shortlist unless the user picked another.
  */
-export function useInvestmentPlan(amount: number) {
-  const { data, allocation, loading, error } = useCoreAllocation();
+/** The split of an amount over a client's model portfolio (without a client, the CORE allocation). */
+export function useInvestmentPlan(amount: number, client?: string) {
+  const { data, allocation, portfolio, loading, error } = useCoreAllocation({ client });
   const [rankings, setRankings] = useState<Record<string, FundScoreRanking | null>>({});
   const [defaults, setDefaults] = useState<Record<string, FundChoice>>({});
   const [fundsLoading, setFundsLoading] = useState(true);
@@ -97,6 +98,7 @@ export function useInvestmentPlan(amount: number) {
   return {
     allocation,
     version: data?.version ?? null,
+    portfolio,
     lines,
     loading: loading || (!!allocation && fundsLoading),
     error,

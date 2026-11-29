@@ -20,6 +20,8 @@ export interface Client {
   basketName: string;
   since: string;
   city: string;
+  /** When a goal-funding client needs the money (ISO date), else null. */
+  goalDate: string | null;
 }
 
 /** Every client, once loadBook has run. */
@@ -137,6 +139,7 @@ interface WireClient {
   investable: number;
   basket: string;
   since: string;
+  goal_date: string | null;
 }
 
 interface WireBasket extends Omit<Basket, "id" | "riskCapacity" | "profile"> {
@@ -226,6 +229,7 @@ async function fetchBook(): Promise<void> {
       basket: c.basket,
       basketName: b ? basketLabel(b) : c.basket,
       since: c.since,
+      goalDate: c.goal_date,
     };
   });
   const by = new Map<string, Order[]>();

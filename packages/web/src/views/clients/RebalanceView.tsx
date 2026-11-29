@@ -12,8 +12,10 @@ import { formatRupees } from "../../lib/backtestFormat.js";
 import { clientById, placeOrder, type OrderLine } from "../../lib/clients.js";
 import { formatPct } from "../../lib/format.js";
 import { driftFor } from "../../demo/demoData.js";
-import { useDemoState } from "../../demo/demoStore.js";
+import { useDemo, useDemoState } from "../../demo/demoStore.js";
 import { synthRows } from "../../demo/rebalance.js";
+import type { PlannedLine } from "../../hooks/useInvestmentPlan.js";
+import { segmentColor } from "../../components/AllocationBar.js";
 
 // Rebalance a client back to the model: each sleeve's value against the
 // model weight × the client's total. Sleeves more than BAND off get trades:
@@ -47,7 +49,9 @@ export function RebalanceView() {
   const client = clientById(id);
   const one = useMemo(() => (client ? [client] : []), [client]);
   const book = useBook(one, "MAX");
-  const plan = useInvestmentPlan(1_00_000); // for each sleeve's top-ranked fund
+  const demoOn = useDemo();
+  const planFor = demoOn ? undefined : client?.id;
+  const plan = useInvestmentPlan(1_00_000, planFor); // for each sleeve's top-ranked fund
   const [done, setDone] = useState(false);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -66,7 +70,19 @@ export function RebalanceView() {
     if (scenario) return synthRows(plan.lines, book.holdings, scenario);
     const total = book.holdings.reduce((s, h) => s + h.value, 0);
     if (total <= 0) return [];
-    const base = plan.lines.map((l) => {
+    // Sleeves the client holds that their model portfolio does not: sold.
+    const outside = book.holdings.filter((h) => h.value > 0.5 && !plan.lines.some((l) => l.sleeve === h.sleeve));
+    const extra: PlannedLine[] = [...new Map(outside.map((h) => [h.sleeve, h])).values()].map((h) => ({
+      sleeve: h.sleeve,
+      label: h.label,
+      weight: 0,
+      amount: 0,
+      color: segmentColor(h.sleeve, plan.allocation ?? undefined),
+      funds: [],
+      options: [],
+      fallback: null,
+    }));
+    const base = [...plan.lines, ...extra].map((l) => {
       const held = book.holdings.filter(
         (h) => h.sleeve === l.sleeve && h.value > 0.5,
       );
@@ -194,7 +210,7 @@ export function RebalanceView() {
         </h1>
         <p className="mt-1 max-w-3xl text-[13px] text-muted">
           Sleeves more than {formatPct(BAND, 0)} of the portfolio away from the
-          model are traded back. Sells and buys net to zero, so no new money is
+          model portfolio{plan.portfolio ? ` (${plan.portfolio.name})` : ""} are traded back. Sells and buys net to zero, so no new money is
           needed
         </p>
       </header>
@@ -215,6 +231,11 @@ export function RebalanceView() {
         </section>
       ) : (
         <>
+          {plan.error && (
+            <p role="alert" className="mt-6 text-[13px] text-danger-500">
+              Failed to load the model portfolio: {plan.error}
+            </p>
+          )}
           <dl className="mt-6 grid grid-cols-1 rounded-xl border border-line sm:grid-cols-3 sm:divide-x sm:divide-line">
             <Fig
               label="Off the model"
@@ -243,6 +264,7 @@ export function RebalanceView() {
 
           {preparing ? (
             <Preparing
+              client={planFor}
               className="mt-6"
               lines={[
                 `Valuing ${first}'s holdings`,

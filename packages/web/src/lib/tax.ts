@@ -3,7 +3,7 @@ import type { Order } from "./clients.js";
 
 // Capital gains on a client's mutual fund units, lot by lot, first in first
 // out, under the rules after the July 2024 budget (estimates, not tax advice):
-//  - equity funds (equity and sector sleeves): held over 12 months is
+//  - equity funds (equity and sector sleeves, and arbitrage funds): held over 12 months is
 //    long-term, 12.5% above ₹1.25 lakh of such gains a financial year; up to
 //    12 months is short-term at 20%
 //  - debt funds bought from 1 Apr 2023: taxed at the slab rate however long
@@ -19,7 +19,8 @@ export type TaxClass = "equity" | "debt" | "other";
 
 export function taxClassOf(sleeve: string): TaxClass {
   if (sleeve.startsWith("equity.intl")) return "other";
-  if (sleeve.startsWith("equity.") || sleeve.startsWith("sector.")) return "equity";
+  // Arbitrage funds sit in the debt bucket but are taxed as equity.
+  if (sleeve === "debt.arbitrage" || sleeve.startsWith("equity.") || sleeve.startsWith("sector.")) return "equity";
   if (sleeve.startsWith("debt.")) return "debt";
   return "other";
 }

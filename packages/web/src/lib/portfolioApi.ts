@@ -46,6 +46,39 @@ export interface PortfolioAllocation {
   warnings: Array<Record<string, unknown>>;
 }
 
+/** A model portfolio's neutral mix, in percent of the whole. */
+export interface ModelPortfolio {
+  key: string;
+  name: string;
+  large: number;
+  mid_small: number;
+  intl: number;
+  debt: number;
+  gold: number;
+}
+
+export interface PortfolioStage {
+  min_years: number;
+  portfolio: string;
+}
+
+/** The model portfolios and which serve each basket (GET /v1/model-portfolios). */
+export interface ModelPortfolioDefinitions {
+  version: number;
+  portfolios: ModelPortfolio[];
+  baskets: Record<string, { portfolio?: string; undated?: string; stages?: PortfolioStage[] }>;
+}
+
+export const loadModelPortfolios = () => coreFetch<ModelPortfolioDefinitions>("/v1/model-portfolios");
+
+export async function loadModelAllocation(path: string): Promise<{ data: PortfolioAllocation; portfolio: ModelPortfolio }> {
+  const res = await coreFetch<{ model_portfolio: ModelPortfolio; allocation: PortfolioAllocation }>(path);
+  return { data: res.allocation, portfolio: res.model_portfolio };
+}
+
+// Sleeves of the model portfolios that the engine package does not name.
+const EXTRA_LABELS: Record<string, string> = { "debt.short": "Short Duration", "debt.arbitrage": "Arbitrage" };
+
 /**
  * The published allocation; if nothing is published yet, the newest run
  * (fallbackUsed: true), as the legacy page fell back to the draft.
@@ -115,6 +148,9 @@ export function toAllocation(p: PortfolioAllocation): Allocation {
   const sectorLines = p.sleeves.filter((s) => s.sleeve);
   const sleeve = sectorLines.reduce((sum, s) => sum + s.within_group, 0);
 
+  // A model portfolio lists sleeves it neither holds nor ever would.
+  const lines = p.sleeves.filter((s) => s.weight > 0 || s.neutral > 0);
+
   return {
     groups: {
       l1: { nodes: groupNodes("l1") },
@@ -131,9 +167,9 @@ export function toAllocation(p: PortfolioAllocation): Allocation {
       rotatedOut: [],
       sleeveHistory: {},
     },
-    rollup: p.sleeves.map((s) => ({
+    rollup: lines.map((s) => ({
       id: s.node,
-      label: NODE_LABELS[s.node as keyof typeof NODE_LABELS] ?? s.node,
+      label: NODE_LABELS[s.node as keyof typeof NODE_LABELS] ?? EXTRA_LABELS[s.node] ?? s.node,
       groupWeight: classByNode.get(s.group)?.weight ?? 0,
       withinGroup: s.within_group,
       portfolioWeight: s.weight,

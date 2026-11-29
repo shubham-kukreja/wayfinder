@@ -10,8 +10,8 @@ import { useCoreAllocation } from "../../hooks/useCoreAllocation.js";
 const TOTAL_MS = 3600;
 const REDUCED_MS = 800;
 
-export function Preparing({ lines, onDone, className = "" }: { lines: string[]; onDone: () => void; className?: string }) {
-  const { allocation } = useCoreAllocation();
+export function Preparing({ lines, onDone, client, className = "" }: { lines: string[]; onDone: () => void; client?: string; className?: string }) {
+  const { allocation } = useCoreAllocation({ client });
   const reduced = typeof window !== "undefined" && window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
   const [line, setLine] = useState(0);
 

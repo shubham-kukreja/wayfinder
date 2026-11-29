@@ -64,9 +64,10 @@ export function ClientView() {
   const [undoError, setUndoError] = useState<string | null>(null);
   const one = useMemo(() => (client ? [client] : []), [client]);
   const book = useBook(one, toRange(period));
-  const { allocation } = useCoreAllocation();
   const me = book.clients[0];
   const demoOn = useDemo();
+  const model = useCoreAllocation({ client: demoOn ? undefined : client?.id });
+  const { allocation } = model;
   // Demo: the first tab becomes CORE's Summary, and what Overview showed
   // (performance, value, mix vs model) moves to the top of Holdings.
   const summaryOn = demoOn && hasSummary(client?.id);
@@ -98,8 +99,8 @@ export function ClientView() {
     const v = holdings
       .filter((h) => assetClassOf(h.sleeve) === c.id)
       .reduce((s, h) => s + h.value, 0);
-    const model = allocation?.groups.l1.nodes[`l1.${c.id}`]?.final ?? null;
-    return { ...c, value: v, share: value > 0 ? v / value : 0, model };
+    const target = allocation?.groups.l1.nodes[`l1.${c.id}`]?.final ?? null;
+    return { ...c, value: v, share: value > 0 ? v / value : 0, model: target };
   });
   const placed = me?.orders.some((o) => !o.seed) ?? false;
   const periodLabel =
@@ -211,7 +212,16 @@ export function ClientView() {
           <p className="mt-1 text-[13px] text-muted">
             {client.city} · client since {fmtDay(client.since)} · net worth{" "}
             {formatRupeesCompact(client.netWorth)}
+            {client.goalDate ? ` · goal ${fmtDay(client.goalDate)}` : ""}
           </p>
+          {model.portfolio && (
+            <p className="mt-0.5 text-[13px] text-muted">Model portfolio: {model.portfolio.name}</p>
+          )}
+          {!demoOn && model.error && (
+            <p role="alert" className="mt-0.5 text-[13px] text-danger-500">
+              No model portfolio: {model.error}
+            </p>
+          )}
         </div>
         <div className="flex items-center gap-2">
           <Link to={`/clients/${client.id}/rebalance`} className={`${secondaryClass} gap-2`}>

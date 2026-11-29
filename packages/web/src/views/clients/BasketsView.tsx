@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { Link, useNavigate, useParams } from "react-router-dom";
 import { SleeveAllocation, type SleeveFilter } from "../../components/SleeveAllocation.js";
 import { AllocationBar, type AllocationDepth } from "../../components/AllocationBar.js";
@@ -15,13 +15,50 @@ import { useCoreAllocation } from "../../hooks/useCoreAllocation.js";
 import { formatRupees } from "../../lib/backtestFormat.js";
 import { BASKETS, basketById, type Basket } from "../../lib/baskets.js";
 import { CLIENTS } from "../../lib/clients.js";
+import { loadModelPortfolios, type ModelPortfolio, type ModelPortfolioDefinitions, type PortfolioStage } from "../../lib/portfolioApi.js";
 
 // Baskets: the client archetypes the model portfolios are designed for.
 
 const clientsIn = (b: Basket) => CLIENTS.filter((c) => c.basket === b.id);
 
+/** The model portfolios; null while loading or if they cannot be read. */
+function useModelPortfolios() {
+  const [defs, setDefs] = useState<ModelPortfolioDefinitions | null>(null);
+  useEffect(() => {
+    let live = true;
+    loadModelPortfolios().then(
+      (d) => live && setDefs(d),
+      () => undefined,
+    );
+    return () => {
+      live = false;
+    };
+  }, []);
+  return defs;
+}
+
+const mixOf = (p: ModelPortfolio) =>
+  `${p.large + p.mid_small + p.intl}% equity · ${p.debt}% debt · ${p.gold}% gold`;
+
+/** A basket's model portfolio in a line, for the table. */
+function summaryOf(defs: ModelPortfolioDefinitions | null, basket: string): string {
+  const b = defs?.baskets[basket];
+  if (!b) return "";
+  if (b.stages) return "Glide path by goal date";
+  const p = defs!.portfolios.find((x) => x.key === b.portfolio);
+  return p ? mixOf(p) : "";
+}
+
+const stageLabel = (stages: PortfolioStage[], i: number) => {
+  const from = stages[i]!.min_years;
+  if (i === 0) return `${from}+ years to goal`;
+  const to = stages[i - 1]!.min_years;
+  return from === 0 ? `Under ${to} year${to === 1 ? "" : "s"}` : `${from} to ${to} years`;
+};
+
 export function BasketsView() {
   const navigate = useNavigate();
+  const defs = useModelPortfolios();
   return (
     <div className="mx-auto w-full max-w-[1440px] px-8 py-8">
       <nav className="text-[13px] text-muted" aria-label="Breadcrumb">
@@ -60,11 +97,7 @@ export function BasketsView() {
                   <span className="block font-semibold text-ink">
                     {b.code} · {b.name}
                   </span>
-                  {b.profile ? (
-                    <span className="text-[12px] text-muted">Balanced model for now</span>
-                  ) : (
-                    <span className="text-[12px] text-muted">Model portfolio not set up yet</span>
-                  )}
+                  <span className="text-[12px] text-muted">{summaryOf(defs, b.id)}</span>
                 </td>
                 <td className="px-3 py-3.5 text-ink-2">{b.horizon}</td>
                 <td className="px-3 py-3.5 text-ink-2">{b.riskCapacity}</td>
@@ -98,7 +131,12 @@ export function BasketView() {
   const [depth, setDepth] = useState<AllocationDepth>("overview");
   const members = basket ? clientsIn(basket) : [];
   const book = useBook(members, "MAX");
-  const { allocation, data } = useCoreAllocation();
+  const defs = useModelPortfolios();
+  const stages = basket ? defs?.baskets[basket.id]?.stages : undefined;
+  const [picked, setPicked] = useState<{ basket: string; portfolio: string } | null>(null);
+  const first = basket ? defs?.baskets[basket.id] : undefined;
+  const portfolio =
+    picked && picked.basket === basket?.id ? picked.portfolio : (first?.portfolio ?? first?.undated ?? first?.stages?.[0]?.portfolio);
 
   if (!basket) {
     return (
@@ -133,25 +171,18 @@ export function BasketView() {
             </div>
           </section>
 
-          <section className="rounded-xl border border-line bg-paper px-6 py-5">
-            <div className="flex flex-wrap items-baseline justify-between gap-2">
-              <h2 className="text-[15px] font-semibold text-ink">Model portfolio</h2>
-              <p className="text-[13px] text-muted">
-                Balanced model for now · {data?.version.kind === "draft" ? "shared draft" : "published"}
-                {data ? `, ${new Date(`${data.version.as_of}T00:00:00`).toLocaleDateString("en-IN", { day: "numeric", month: "short", year: "numeric" })}` : ""}
-              </p>
-            </div>
-            {allocation ? (
-              <div className="mt-4">
-                <TabRow options={DEPTH_OPTIONS} value={depth} onChange={setDepth} className="mb-5" />
-                <AllocationBar allocation={allocation} depth={depth} />
-              </div>
-            ) : (
-              <p className="mt-3 text-[13px] text-muted">Loading the model allocation…</p>
-            )}
-          </section>
-
-          {allocation && <SleeveAllocation allocation={allocation} filter={filter} onFilter={setFilter} />}
+          {stages && (
+            <TabRow
+              options={stages.map((st, n) => ({ id: st.portfolio, label: stageLabel(stages, n) }))}
+              value={portfolio!}
+              onChange={(v) => setPicked({ basket: basket.id, portfolio: v })}
+            />
+          )}
+          {portfolio ? (
+            <ModelSection key={portfolio} portfolio={portfolio} depth={depth} onDepth={setDepth} filter={filter} onFilter={setFilter} />
+          ) : (
+            <p className="text-[13px] text-muted">Loading the model portfolio…</p>
+          )}
         </div>
 
         <aside className="space-y-6">
@@ -194,6 +225,46 @@ export function BasketView() {
         </aside>
       </div>
     </div>
+  );
+}
+
+function ModelSection({
+  portfolio: key,
+  depth,
+  onDepth,
+  filter,
+  onFilter,
+}: {
+  portfolio: string;
+  depth: AllocationDepth;
+  onDepth: (d: AllocationDepth) => void;
+  filter: SleeveFilter;
+  onFilter: (f: SleeveFilter) => void;
+}) {
+  const { allocation, data, portfolio, error } = useCoreAllocation({ portfolio: key });
+  return (
+    <>
+      <section className="rounded-xl border border-line bg-paper px-6 py-5">
+        <div className="flex flex-wrap items-baseline justify-between gap-2">
+          <h2 className="text-[15px] font-semibold text-ink">Model portfolio{portfolio ? `: ${portfolio.name}` : ""}</h2>
+          {portfolio && data && (
+            <p className="text-[13px] text-muted">
+              Neutral {mixOf(portfolio)} · signals of{" "}
+              {new Date(`${data.version.as_of}T00:00:00`).toLocaleDateString("en-IN", { day: "numeric", month: "short", year: "numeric" })}
+            </p>
+          )}
+        </div>
+        {allocation ? (
+          <div className="mt-4">
+            <TabRow options={DEPTH_OPTIONS} value={depth} onChange={onDepth} className="mb-5" />
+            <AllocationBar allocation={allocation} depth={depth} />
+          </div>
+        ) : (
+          <p className="mt-3 text-[13px] text-muted">{error ? `Could not be loaded: ${error}` : "Loading the model portfolio…"}</p>
+        )}
+      </section>
+      {allocation && <SleeveAllocation allocation={allocation} filter={filter} onFilter={onFilter} />}
+    </>
   );
 }
 

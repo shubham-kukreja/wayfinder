@@ -124,7 +124,10 @@ export function InvestView() {
     sleeve: string;
     slot: number;
   } | null>(null);
-  const plan = useInvestmentPlan(amount);
+  // The demo's script is written for the CORE allocation.
+  const demoOn = useDemo();
+  const planFor = demoOn ? undefined : client?.id;
+  const plan = useInvestmentPlan(amount, planFor);
   const bySleeve = useMemo(
     () => new Map(plan.lines.map((l) => [l.sleeve, l])),
     [plan.lines],
@@ -143,7 +146,6 @@ export function InvestView() {
   );
 
   // ---- demo mode (investor video): see src/demo ----
-  const demoOn = useDemo();
 
   // Selection is personal: a fund the client already holds a lot of is
   // skipped for the next in its peer set (largest-cap is left alone).
@@ -273,7 +275,7 @@ export function InvestView() {
 
       {plan.error && (
         <p className="mt-6 text-[13px] text-danger-500">
-          Failed to load the model allocation: {plan.error}
+          Failed to load the model portfolio: {plan.error}
         </p>
       )}
 
@@ -408,6 +410,7 @@ export function InvestView() {
 
       {step === 1 && plan.allocation && preparing && !demoOn && (
         <Preparing
+          client={planFor}
           className="mt-8"
           lines={[
             "Reading the model allocation",
