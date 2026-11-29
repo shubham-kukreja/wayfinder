@@ -7,7 +7,7 @@ import type { FundChoice } from "../lib/clients.js";
 import { formatSignedPct } from "../lib/format.js";
 import { formatRupees } from "../lib/backtestFormat.js";
 import { shortFundName } from "../views/clients/ClientsView.js";
-import { MIX, SLEEVE_WHY, SOURCES, SUBSCORES } from "./demoData.js";
+import { SLEEVE_WHY, SOURCES, SUBSCORES } from "./demoData.js";
 import { AiMark, HoverPopover, SourceChip, showToast } from "./ui.js";
 
 const one = (v: number) => v.toFixed(1);
@@ -122,6 +122,9 @@ export function WhyPortfolio({
   holdings,
   liquid,
   monthlyIncome,
+  mix,
+  basket,
+  largestFund,
 }: {
   first: string;
   example: FundChoice | null;
@@ -134,6 +137,12 @@ export function WhyPortfolio({
   liquid: number;
   /** The client's monthly draw from the portfolio, ₹, if known. */
   monthlyIncome: number | null;
+  /** The client's model portfolio by asset class, in percent: its weight and tilt from the sheet. */
+  mix: Array<{ id: string; weight: number; tilt: number }>;
+  /** The client's basket code, e.g. "A3b-ii". */
+  basket: string;
+  /** The largest single fund's share of this order, in percent. */
+  largestFund: number;
 }) {
   const [view, setView] = useState<"Advisor" | "Client">("Advisor");
   const [saved, setSaved] = useState(false);
@@ -141,30 +150,43 @@ export function WhyPortfolio({
   const rupees = (pct: number) => lakhs((total * pct) / 100);
   const months = monthlyIncome ? Math.floor(liquid / monthlyIncome) : null;
   const swapped = adjust && !adjust.undone ? adjust : null;
-  const plain: Record<string, string> = { "l1.equity": "Equity", "l1.debt": "Debt", "l1.metals": "Gold & silver" };
+  // Months of income held in all this order's debt (bonds and cash).
+  const debtMonths = monthlyIncome ? Math.floor((total * (mix.find((m) => m.id === "l1.debt")?.weight ?? 0)) / 100 / monthlyIncome) : 0;
+  const plain: Record<string, string> = { "l1.equity": "Equity", "l1.debt": "Debt", "l1.metals": "Gold" };
 
+  // The largest tilt away from the portfolio's own figures.
+  const lead = mix.reduce((m, x) => (Math.abs(x.tilt) > Math.abs(m?.tilt ?? 0) ? x : m), mix[0]);
+  const debtHeld = mix.some((m) => m.id === "l1.debt");
   const advisor = [
-    { head: "Split", text: "slight equity tilt; growth beat estimates", chip: null },
+    {
+      head: "Split",
+      text: lead && Math.abs(lead.tilt) >= 0.05 ? `${plain[lead.id]} ${lead.tilt > 0 ? "+" : "−"}${one(Math.abs(lead.tilt))} pts on today's signals` : "at the model portfolio's own mix",
+      chip: null,
+    },
     { head: "Funds", text: "top-ranked in every peer set", chip: null },
     {
       head: "Fit",
       text: [
-        months ? `${months} months of income in liquid` : null,
+        months ? `${months} month${months === 1 ? "" : "s"} of income in liquid` : null,
         swapped ? `${shortFundName(swapped.skipped.schemeName).split(" ")[0]} skipped` : null,
       ]
         .filter(Boolean)
         .join(" · ") || `checked against his ${holdings} holdings`,
       chip: null,
     },
-    { head: "Watch", text: "RBI rate path, debt kept neutral", chip: null },
+    ...(debtHeld ? [{ head: "Watch", text: "RBI rate path", chip: null }] : []),
   ];
-  const checks = ["Within A3b-ii risk band", "No fund above 17%", `Overlap checked (${holdings} holdings)`];
+  const checks = [`${basket} portfolio, within its drift limit`, `Largest fund ${one(largestFund)}% of this order`, `Overlap checked (${holdings} holdings)`];
 
-  const client = [
-    { head: `${rupees(MIX[0]!.weight)} to grow`, text: "in shares of well-run Indian and global companies, a little more than usual because the economy is doing well" },
-    { head: `${rupees(MIX[1]!.weight)} for steady income`, text: months ? `in bonds and cash, enough to keep your monthly income safe for about ${months} months on its own` : "in bonds and cash, for steady, predictable returns" },
-    { head: `${rupees(MIX[2]!.weight)} as a cushion`, text: "in gold and silver, which tend to hold up when markets fall" },
-  ];
+  const about: Record<string, { to: string; text: string }> = {
+    "l1.equity": { to: "to grow", text: "in shares of well-run Indian and global companies" },
+    "l1.debt": {
+      to: "for steady income",
+      text: debtMonths > 1 ? `in bonds and cash, about ${debtMonths} months of your income` : "in bonds and cash, for steady, predictable returns",
+    },
+    "l1.metals": { to: "as a cushion", text: "in gold, which tends to hold up when markets fall" },
+  };
+  const client = mix.map((m) => ({ id: m.id, head: `${rupees(m.weight)} ${about[m.id]!.to}`, text: about[m.id]!.text }));
 
   const btn = "inline-flex h-9 items-center gap-2 rounded-md px-3.5 text-[13px] font-semibold transition-colors duration-150 ease-out";
   return (
@@ -181,12 +203,12 @@ export function WhyPortfolio({
         <div key="advisor" className="motion-safe:animate-rise-in">
           {/* The split against policy: what the tilt actually did. */}
           <div className="mt-4 flex h-2 w-full gap-px overflow-hidden rounded-full">
-            {MIX.map((m) => (
+            {mix.map((m) => (
               <span key={m.id} style={{ width: `${m.weight}%`, backgroundColor: segmentColorFor(m.id) }} />
             ))}
           </div>
           <dl className="mt-2.5 grid grid-cols-3 gap-2 text-[12px]">
-            {MIX.map((m) => (
+            {mix.map((m) => (
               <div key={m.id}>
                 <dt className="text-muted">{plain[m.id]}</dt>
                 <dd className="mt-0.5 text-[14px] font-semibold tabular-nums text-ink">
@@ -241,7 +263,7 @@ export function WhyPortfolio({
           <ul className="mt-3 space-y-3">
             {client.map((b, i) => (
               <li key={b.head} className="flex gap-3 text-[14px] leading-relaxed text-ink-2">
-                <span className="mt-1.5 h-2.5 w-2.5 shrink-0" style={{ backgroundColor: segmentColorFor(MIX[i]!.id) }} aria-hidden="true" />
+                <span className="mt-1.5 h-2.5 w-2.5 shrink-0" style={{ backgroundColor: segmentColorFor(b.id) }} aria-hidden="true" />
                 <span>
                   <span className="font-semibold text-ink">{b.head}</span> {b.text}.
                 </span>
@@ -303,7 +325,10 @@ export function OrderSummary({
   published,
   adjust,
   first,
+  portfolio,
 }: {
+  /** The client's model portfolio, in words. */
+  portfolio: string;
   amount: string;
   sleeves: number;
   funds: number;
@@ -323,7 +348,7 @@ export function OrderSummary({
       <p className="mt-2 max-w-[1100px] text-[16px] leading-[1.65] text-ink">
         {amount} is split across {sleeves} sleeves of{" "}
         {term(`model ${version}`, `Model ${version} · published ${published}`, "Approved by the investment committee; it leans slightly to equity because growth beat expectations.")}
-        , leaning slightly to equity, into {funds}{" "}
+        , as {portfolio}, into {funds}{" "}
         {term("top-ranked funds", "Fund Rankings · 27 Nov", "Each sleeve takes the best-scoring funds in its peer set on return, risk-adjusted return, cost and consistency.")}
         {adjust && !adjust.undone ? (
           <>
@@ -387,7 +412,7 @@ export function SummarySteps({ steps, times, hold, onDone }: { steps: string[]; 
 const GROUPS = [
   { id: "equity", label: "Equity" },
   { id: "debt", label: "Debt" },
-  { id: "metals", label: "Gold & silver" },
+  { id: "metals", label: "Gold" },
 ] as const;
 
 const classOf = (sleeve: string) => (sleeve.startsWith("debt.") ? "debt" : sleeve.startsWith("metals.") ? "metals" : "equity");

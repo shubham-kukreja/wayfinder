@@ -1,12 +1,15 @@
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
+import { segmentColor } from "../components/AllocationBar.js";
 import { Breadcrumb, PrimaryButton, SecondaryButton } from "../components/clients/ui.js";
-import { prefetchBook } from "../hooks/useBook.js";
+import { prefetchBook, useBook } from "../hooks/useBook.js";
 import { useCoreAllocation } from "../hooks/useCoreAllocation.js";
+import { useInvestmentPlan } from "../hooks/useInvestmentPlan.js";
 import { basketById, basketLabel } from "../lib/baskets.js";
-import { CLIENTS, clientById } from "../lib/clients.js";
+import { CLIENTS, clientById, type Client } from "../lib/clients.js";
 import { formatPct } from "../lib/format.js";
-import { DRIFT, END_LINE, MODEL, V14 } from "./demoData.js";
+import { offModel, rebalance } from "../lib/rebalance.js";
+import { END_LINE, MODEL, V14 } from "./demoData.js";
 import { demo, useDemoState } from "./demoStore.js";
 import { AiCard, AiMark, Check, Spinner } from "./ui.js";
 
@@ -25,48 +28,80 @@ export function DemoPrefetch() {
 
 type Status = "idle" | "preparing" | "ready";
 
+/** How far one client is from their model portfolio, and the trades to fix it. */
+interface Impact {
+  drift: number;
+  trades: number;
+  error: string | null;
+}
+
+/** Works out one client's impact, exactly as their Rebalance page would. */
+function Check1({ client, onResult }: { client: Client; onResult: (id: string, impact: Impact) => void }) {
+  const one = useMemo(() => [client], [client]);
+  const book = useBook(one, "MAX");
+  const plan = useInvestmentPlan(1_00_000, client.id);
+  useEffect(() => {
+    const error = plan.error ?? book.error;
+    if (error) return onResult(client.id, { drift: 0, trades: 0, error });
+    if (plan.loading || book.loading || !plan.allocation) return;
+    const { rows, trades } = rebalance(plan.lines, book.holdings, (s) => segmentColor(s, plan.allocation ?? undefined));
+    onResult(client.id, { drift: offModel(rows), trades: trades.length, error: null });
+  }, [client.id, plan.lines, plan.loading, plan.error, plan.allocation, book.holdings, book.loading, book.error, onResult]);
+  return null;
+}
+
 export function ImpactView() {
   const navigate = useNavigate();
   const { prepared } = useDemoState();
-  const [checking, setChecking] = useState(true);
-  const [status, setStatus] = useState<Status[]>(() => DRIFT.map(() => (prepared ? "ready" : "idle")));
+  const [impacts, setImpacts] = useState<Record<string, Impact>>({});
+  const [status, setStatus] = useState<Record<string, Status>>({});
   const [running, setRunning] = useState(false);
 
-  // A short beat while the book is checked against the new model.
-  useEffect(() => {
-    const t = window.setTimeout(() => setChecking(false), 900);
-    return () => window.clearTimeout(t);
+  const report = useCallback((id: string, next: Impact) => {
+    setImpacts((all) => {
+      const was = all[id];
+      return was && was.drift === next.drift && was.trades === next.trades && was.error === next.error ? all : { ...all, [id]: next };
+    });
   }, []);
+
+  const checking = CLIENTS.some((c) => !impacts[c.id]);
+  const off = CLIENTS.filter((c) => (impacts[c.id]?.trades ?? 0) > 0).sort((a, b) => impacts[b.id]!.drift - impacts[a.id]!.drift);
+  const failed = CLIENTS.filter((c) => impacts[c.id]?.error);
+  const within = CLIENTS.length - off.length - failed.length;
+  const statusOf = (id: string): Status => status[id] ?? (prepared ? "ready" : "idle");
 
   function prepareAll() {
     setRunning(true);
-    DRIFT.forEach((_, i) => {
-      window.setTimeout(() => setStatus((s) => s.map((v, j) => (j === i ? "preparing" : v))), i * 300);
-      window.setTimeout(() => setStatus((s) => s.map((v, j) => (j === i ? "ready" : v))), i * 300 + 650);
+    off.forEach((c, i) => {
+      window.setTimeout(() => setStatus((s) => ({ ...s, [c.id]: "preparing" })), i * 300);
+      window.setTimeout(() => setStatus((s) => ({ ...s, [c.id]: "ready" })), i * 300 + 650);
     });
     window.setTimeout(
       () => {
         setRunning(false);
         demo.prepare();
       },
-      (DRIFT.length - 1) * 300 + 700,
+      Math.max(0, off.length - 1) * 300 + 700,
     );
   }
 
-  const ready = status.every((s) => s === "ready");
-  const within = CLIENTS.length - DRIFT.length;
-  const moves = V14.moves.map((m) => `${m.name} ${m.after >= m.before ? "+" : "−"}${Math.abs(m.after - m.before).toFixed(1)}pp`).join(" · ");
+  const ready = off.length > 0 && off.every((c) => statusOf(c.id) === "ready");
 
   return (
     <div className="mx-auto w-full max-w-[1440px] px-8 py-8">
+      {CLIENTS.map((c) => (
+        <Check1 key={c.id} client={c} onResult={report} />
+      ))}
       <Breadcrumb items={[{ label: "Compare & Publish", to: "/reviews/decide" }, { label: "Publish impact" }]} />
 
       <AiCard className="mt-4 px-6 py-5 motion-safe:animate-rise-in">
         <AiMark label={`${V14.label} · published today`} />
         <h1 className="mt-2 font-display text-[26px] leading-tight text-ink">
-          Model {MODEL.next} published · {DRIFT.length} of {CLIENTS.length} clients now off model by more than 1%
+          {checking
+            ? `Model ${MODEL.next} published`
+            : `Model ${MODEL.next} published · ${off.length} of ${CLIENTS.length} clients now off their model portfolio by more than 1%`}
         </h1>
-        <p className="mt-1.5 text-[13px] text-muted">{moves}. Every client was checked against the new model.</p>
+        <p className="mt-1.5 text-[13px] text-muted">Every client is checked against their own model portfolio.</p>
       </AiCard>
 
       <section className="mt-6 overflow-hidden rounded-xl border border-line bg-paper">
@@ -77,7 +112,7 @@ export function ImpactView() {
         {checking ? (
           <div className="flex min-h-[288px] items-center justify-center gap-3 border-t border-line text-[13px] text-ink-2" role="status">
             <Spinner />
-            Checking {CLIENTS.length} clients against model {MODEL.next}
+            Checking {CLIENTS.length} clients against their model portfolios
           </div>
         ) : (
           <div className="overflow-x-auto">
@@ -92,10 +127,9 @@ export function ImpactView() {
                 </tr>
               </thead>
               <tbody>
-                {DRIFT.map((d, i) => {
-                  const c = clientById(d.clientId)!;
+                {off.map((c, i) => {
                   const b = basketById(c.basket);
-                  const s = status[i]!;
+                  const s = statusOf(c.id);
                   const to = `/clients/${c.id}/rebalance`;
                   return (
                     <tr
@@ -109,8 +143,8 @@ export function ImpactView() {
                         <span className="text-[12px] text-muted">{c.city}</span>
                       </td>
                       <td className="px-3 py-3.5 text-ink-2">{b ? basketLabel(b) : c.basketName}</td>
-                      <td className="px-3 py-3.5 text-right font-semibold tabular-nums text-warn-600">{formatPct(d.drift, 1)}</td>
-                      <td className="px-3 py-3.5 text-right tabular-nums text-ink">{d.trades}</td>
+                      <td className="px-3 py-3.5 text-right font-semibold tabular-nums text-warn-600">{formatPct(impacts[c.id]!.drift, 1)}</td>
+                      <td className="px-3 py-3.5 text-right tabular-nums text-ink">{impacts[c.id]!.trades}</td>
                       <td className="px-5 py-3.5 text-right">
                         {s === "idle" && <span className="text-muted">Not prepared</span>}
                         {s === "preparing" && (
@@ -133,17 +167,18 @@ export function ImpactView() {
             </table>
             <p className="border-t border-line px-5 py-3 text-[13px] text-muted">
               {within} clients still within band
+              {failed.length > 0 && ` · could not check ${failed.map((c) => clientById(c.id)?.name ?? c.id).join(", ")}`}
             </p>
           </div>
         )}
       </section>
 
       <div className="mt-6 flex flex-wrap items-center justify-end gap-3">
-        <SecondaryButton onClick={() => navigate(`/clients/${DRIFT[0]!.clientId}/rebalance`)} disabled={checking}>
+        <SecondaryButton onClick={() => off[0] && navigate(`/clients/${off[0].id}/rebalance`)} disabled={checking || off.length === 0}>
           Review one by one
         </SecondaryButton>
-        <PrimaryButton onClick={prepareAll} disabled={checking || running || ready}>
-          {ready ? `${DRIFT.length} rebalances ready` : running ? "Preparing…" : `Prepare ${DRIFT.length} rebalances`}
+        <PrimaryButton onClick={prepareAll} disabled={checking || off.length === 0 || running || ready}>
+          {ready ? `${off.length} rebalances ready` : running ? "Preparing…" : `Prepare ${off.length} rebalances`}
         </PrimaryButton>
       </div>
     </div>

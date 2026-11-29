@@ -57,6 +57,24 @@ export interface ModelPortfolio {
   gold: number;
 }
 
+/** One asset class of a model portfolio against its own figure, as fractions. */
+export interface PortfolioDrift {
+  node: string;
+  sheet: string;
+  signals: string;
+  final: string;
+  /** The signals alone broke the drift limit. */
+  limited: boolean;
+}
+
+export interface ModelPreview {
+  drift_limit: number;
+  data: Array<{ portfolio: ModelPortfolio; draft: PortfolioDrift[]; published: PortfolioDrift[] | null }>;
+}
+
+/** Every model portfolio as publishing the draft now would leave it. */
+export const loadModelPreview = () => coreFetch<ModelPreview>("/v1/model-portfolios/preview");
+
 export interface PortfolioStage {
   min_years: number;
   portfolio: string;

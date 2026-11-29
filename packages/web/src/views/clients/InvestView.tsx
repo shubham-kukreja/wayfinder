@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from "react";
+import type { Allocation } from "@wayfinder/engine";
 import { Link, useNavigate, useParams } from "react-router-dom";
 import {
   AllocationBar,
@@ -26,7 +27,7 @@ import {
 } from "../../hooks/useInvestmentPlan.js";
 import { formatRupees, formatRupeesCompact } from "../../lib/backtestFormat.js";
 import { basketById } from "../../lib/baskets.js";
-import { sleeveVsNeutral } from "../../lib/neutral.js";
+import { portfolioNeutral, sleeveVsNeutral } from "../../lib/neutral.js";
 import {
   assetClassOf,
   clientById,
@@ -93,6 +94,16 @@ interface Buy {
   slot: FundSlot;
 }
 
+/** A model portfolio by asset class, in percent, leaving out classes it does not hold. */
+function assetMix(lines: PlannedLine[], allocation: Allocation) {
+  return ["l1.equity", "l1.debt", "l1.metals"].flatMap((id) => {
+    const prefix = `${id.slice(3)}.`;
+    const weight = 100 * lines.filter((l) => l.sleeve.startsWith(prefix)).reduce((s, l) => s + l.weight, 0);
+    const neutral = 100 * (portfolioNeutral(allocation, id) ?? 0);
+    return weight > 0 ? [{ id, weight, tilt: weight - neutral }] : [];
+  });
+}
+
 export function InvestView() {
   const { id } = useParams();
   const navigate = useNavigate();
@@ -124,10 +135,8 @@ export function InvestView() {
     sleeve: string;
     slot: number;
   } | null>(null);
-  // The demo's script is written for the CORE allocation.
   const demoOn = useDemo();
-  const planFor = demoOn ? undefined : client?.id;
-  const plan = useInvestmentPlan(amount, planFor);
+  const plan = useInvestmentPlan(amount, client?.id);
   const bySleeve = useMemo(
     () => new Map(plan.lines.map((l) => [l.sleeve, l])),
     [plan.lines],
@@ -410,7 +419,7 @@ export function InvestView() {
 
       {step === 1 && plan.allocation && preparing && !demoOn && (
         <Preparing
-          client={planFor}
+          client={client.id}
           className="mt-8"
           lines={[
             "Reading the model allocation",
@@ -432,6 +441,7 @@ export function InvestView() {
               published={MODEL.published}
               adjust={adjust}
               first={first}
+              portfolio={plan.portfolio ? `the ${plan.portfolio.name} portfolio` : "the model portfolio"}
             />
           )}
           {demoOn ? (
@@ -634,6 +644,9 @@ export function InvestView() {
             holdings={holdingsOf(loadOrders(client.id)).length}
             liquid={bySleeve.get("debt.liquid")?.amount ?? 0}
             monthlyIncome={SUMMARY[client.id]?.monthlyIncome ?? null}
+            mix={assetMix(plan.lines, plan.allocation!)}
+            basket={basketById(client.basket)?.code ?? client.basketName}
+            largestFund={total > 0 ? (100 * Math.max(0, ...buys.map((b) => b.slot.amount))) / total : 0}
           />
         )}
         </div>

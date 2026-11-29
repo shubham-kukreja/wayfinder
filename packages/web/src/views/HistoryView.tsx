@@ -4,6 +4,7 @@ import { NODE_LABELS } from "@wayfinder/engine";
 import { AllocationBar, segmentSwatchStyle } from "../components/AllocationBar.js";
 import { InfoPopover } from "../components/ui/InfoPopover.js";
 import { formatPct, formatScore, formatSignedPct } from "../lib/format.js";
+import { ModelPreview } from "../components/ModelPreview.js";
 import { DemoDecide, useChangedFindings } from "../demo/DemoDecide.js";
 import { useDemoState } from "../demo/demoStore.js";
 import {
@@ -371,6 +372,8 @@ export function HistoryView({ section = "decide" }: { section?: GovernanceSectio
       {loadError && <p className="mt-4 text-[13px] text-danger-500">Failed to load history: {loadError}</p>}
 
       {tab === "decide" && demoState.on && <DemoDecide />}
+
+      {tab === "decide" && !demoState.on && <ModelPreview version={lastPublished?.id ?? ""} />}
 
       {tab === "decide" && !demoState.on && (
         <DecideTab

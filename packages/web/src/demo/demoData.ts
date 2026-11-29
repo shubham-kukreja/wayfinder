@@ -3,7 +3,7 @@
 // published model v13 of 27 Nov 2026 is 55.9 / 34.6 / 9.6 against a policy
 // mix of 55 / 35 / 10.
 
-import { FRESHNESS, STANCE } from "../lib/overviewData.js";
+import { FRESHNESS } from "../lib/overviewData.js";
 
 export const MODEL = {
   version: "v13",
@@ -11,22 +11,6 @@ export const MODEL = {
   published: FRESHNESS.published,
   research: FRESHNESS.research.replace(/ \d{4}$/, ""),
   signals: 5,
-};
-
-/** Policy mix + today's tilt = the client's mix, per asset class. */
-export const MIX = STANCE.map((s) => ({
-  id: s.id,
-  name: s.name === "Precious metals" ? "Metals" : s.name,
-  neutral: s.neutral,
-  weight: s.weight,
-  tilt: Math.round((s.weight - s.neutral) * 10) / 10,
-}));
-
-/** One reason per asset-class tilt, as Today's view gives it. */
-export const TILT_REASONS: Record<string, string> = {
-  "l1.equity": "growth beat expectations, valuations 83/100",
-  "l1.debt": "strong flows, held back by the tightening rate path",
-  "l1.metals": "valuations 5/100 after a long run-up",
 };
 
 // ---- Scene 2: the client summary ----------------------------------------------
@@ -140,7 +124,7 @@ export const SOURCES = {
   rbi: { label: "RBI policy", href: "https://www.rbi.org.in/Scripts/BS_PressReleaseDisplay.aspx" },
 };
 
-// ---- Scenes 7-9: findings, the v14 diff and its impact ------------------------
+// ---- Scenes 7-8: findings and the v14 diff ------------------------
 
 /** Findings that change an input when approved (IT and pharma results). */
 export const SEED_CHANGED = [65, 66];
@@ -155,30 +139,5 @@ export const V14 = {
     { id: "l1.metals", name: "Metals", before: 9.6, after: 9.4 },
   ],
 };
-
-/**
- * How far each client sits from v14 once it is published, and the trades to
- * bring them back. The rebalance page builds its rows from this: `sell` is
- * overweight and `buy` underweight by `drift` (less a small `noise` moved
- * between two other sleeves, so the total off-model is exactly `drift`).
- */
-export interface DriftScenario {
-  clientId: string;
-  drift: number; // fraction of the portfolio
-  trades: number;
-  sell: { sleeve: string; n: number };
-  buy: { sleeve: string; n: number };
-  noise: { up: string; down: string; size: number };
-}
-
-export const DRIFT: DriftScenario[] = [
-  { clientId: "kabir-sethi", drift: 0.014, trades: 4, sell: { sleeve: "debt.liquid", n: 2 }, buy: { sleeve: "equity.large", n: 2 }, noise: { up: "metals.gold", down: "equity.mid", size: 0.001 } },
-  { clientId: "zoya-merchant", drift: 0.018, trades: 5, sell: { sleeve: "debt.liquid", n: 2 }, buy: { sleeve: "equity.large", n: 3 }, noise: { up: "metals.gold", down: "equity.mid", size: 0.001 } },
-  { clientId: "hrishikesh-patwardhan", drift: 0.016, trades: 5, sell: { sleeve: "metals.gold", n: 2 }, buy: { sleeve: "equity.large", n: 3 }, noise: { up: "debt.liquid", down: "equity.small", size: 0.001 } },
-  { clientId: "ritika-bhattacharjee", drift: 0.013, trades: 4, sell: { sleeve: "debt.liquid", n: 1 }, buy: { sleeve: "equity.large", n: 3 }, noise: { up: "debt.corporate", down: "equity.mid", size: 0.001 } },
-  { clientId: "arjun-venkataraman", drift: 0.011, trades: 3, sell: { sleeve: "metals.gold", n: 2 }, buy: { sleeve: "equity.large", n: 1 }, noise: { up: "debt.gilt", down: "equity.small", size: 0.0005 } },
-];
-
-export const driftFor = (clientId: string | undefined) => DRIFT.find((d) => d.clientId === clientId) ?? null;
 
 export const END_LINE = "Research-grade portfolios, for every client.";

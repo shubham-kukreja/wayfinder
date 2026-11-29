@@ -9,39 +9,12 @@ import { Preparing } from "../../components/clients/Preparing.js";
 import { useBook } from "../../hooks/useBook.js";
 import { useInvestmentPlan } from "../../hooks/useInvestmentPlan.js";
 import { formatRupees } from "../../lib/backtestFormat.js";
-import { clientById, placeOrder, type OrderLine } from "../../lib/clients.js";
+import { clientById, placeOrder } from "../../lib/clients.js";
 import { formatPct } from "../../lib/format.js";
-import { driftFor } from "../../demo/demoData.js";
-import { useDemo, useDemoState } from "../../demo/demoStore.js";
-import { synthRows } from "../../demo/rebalance.js";
-import type { PlannedLine } from "../../hooks/useInvestmentPlan.js";
+import { BAND, offModel, rebalance, type Row } from "../../lib/rebalance.js";
 import { segmentColor } from "../../components/AllocationBar.js";
 
-// Rebalance a client back to the model: each sleeve's value against the
-// model weight × the client's total. Sleeves more than BAND off get trades:
-// sells pro rata across the funds held in an overweight sleeve, buys into
-// the biggest fund already held in an underweight one (else its top-ranked
-// fund). Sells and buys net to zero, so no new money is needed.
-
-const BAND = 0.01; // of the portfolio
-const MIN_TRADE = 10_000; // smaller fund-level sells fold into the sleeve's other funds
-const round100 = (v: number) => Math.round(v / 100) * 100;
-
-interface Trade extends OrderLine {
-  /** Sell is negative. */
-  amount: number;
-}
-
-interface Row {
-  sleeve: string;
-  label: string;
-  color: string;
-  now: number;
-  nowShare: number;
-  model: number;
-  drift: number; // share − model
-  trades: Trade[];
-}
+// Rebalance a client back to their model portfolio (lib/rebalance.ts).
 
 export function RebalanceView() {
   const { id } = useParams();
@@ -49,9 +22,7 @@ export function RebalanceView() {
   const client = clientById(id);
   const one = useMemo(() => (client ? [client] : []), [client]);
   const book = useBook(one, "MAX");
-  const demoOn = useDemo();
-  const planFor = demoOn ? undefined : client?.id;
-  const plan = useInvestmentPlan(1_00_000, planFor); // for each sleeve's top-ranked fund
+  const plan = useInvestmentPlan(1_00_000, client?.id); // for each sleeve's top-ranked fund
   const [done, setDone] = useState(false);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -60,108 +31,13 @@ export function RebalanceView() {
   const [confirmed, setConfirmed] = useState({ moved: 0, trades: 0 });
   const [preparing, setPreparing] = useState(true);
 
-  // Demo: once model v14 is published, drifted clients rebalance from their
-  // scenario so this page agrees with the Publish impact table.
-  const demoState = useDemoState();
-  const scenario = demoState.on && demoState.published ? driftFor(client?.id) : null;
-
-  const rows: Row[] = useMemo(() => {
-    if (!plan.allocation || book.loading) return [];
-    if (scenario) return synthRows(plan.lines, book.holdings, scenario);
-    const total = book.holdings.reduce((s, h) => s + h.value, 0);
-    if (total <= 0) return [];
-    // Sleeves the client holds that their model portfolio does not: sold.
-    const outside = book.holdings.filter((h) => h.value > 0.5 && !plan.lines.some((l) => l.sleeve === h.sleeve));
-    const extra: PlannedLine[] = [...new Map(outside.map((h) => [h.sleeve, h])).values()].map((h) => ({
-      sleeve: h.sleeve,
-      label: h.label,
-      weight: 0,
-      amount: 0,
-      color: segmentColor(h.sleeve, plan.allocation ?? undefined),
-      funds: [],
-      options: [],
-      fallback: null,
-    }));
-    const base = [...plan.lines, ...extra].map((l) => {
-      const held = book.holdings.filter(
-        (h) => h.sleeve === l.sleeve && h.value > 0.5,
-      );
-      const now = held.reduce((s, h) => s + h.value, 0);
-      const model = l.weight;
-      return { line: l, held, now, model, gap: model * total - now };
-    });
-    // Only sleeves outside the band trade; scale so sells equal buys.
-    const out = base.filter((b) => Math.abs(b.gap) / total >= BAND);
-    const sells = out.filter((b) => b.gap < 0).reduce((s, b) => s - b.gap, 0);
-    const buys = out.filter((b) => b.gap > 0).reduce((s, b) => s + b.gap, 0);
-    const scale = sells > 0 && buys > 0 ? Math.min(sells, buys) : 0;
-    return base.map((b) => {
-      const trades: Trade[] = [];
-      if (scale > 0 && out.includes(b)) {
-        const amt =
-          b.gap < 0 ? -(-b.gap / sells) * scale : (b.gap / buys) * scale;
-        if (amt < 0) {
-          // Pro rata across the funds held, dropping sells under MIN_TRADE and
-          // spreading them over the rest.
-          let from = b.held.filter(
-            (h) => (-amt * h.value) / b.now >= MIN_TRADE,
-          );
-          if (from.length === 0)
-            from = b.held
-              .slice()
-              .sort((x, y) => y.value - x.value)
-              .slice(0, 1);
-          const base = from.reduce((s, h) => s + h.value, 0);
-          for (const h of from) {
-            const v = round100((amt * h.value) / base);
-            if (v !== 0)
-              trades.push({
-                sleeve: b.line.sleeve,
-                label: b.line.label,
-                schemeCode: h.schemeCode,
-                schemeName: h.schemeName,
-                amount: v,
-              });
-          }
-        } else {
-          const into = b.held.slice().sort((x, y) => y.value - x.value)[0];
-          const fund = into
-            ? { schemeCode: into.schemeCode, schemeName: into.schemeName }
-            : b.line.funds[0]?.fund;
-          if (fund)
-            trades.push({
-              sleeve: b.line.sleeve,
-              label: b.line.label,
-              schemeCode: fund.schemeCode,
-              schemeName: fund.schemeName,
-              amount: round100(amt),
-            });
-        }
-      }
-      return {
-        sleeve: b.line.sleeve,
-        label: b.line.label,
-        color: b.line.color,
-        now: b.now,
-        nowShare: b.now / total,
-        model: b.model,
-        drift: b.now / total - b.model,
-        trades,
-      };
-    });
-  }, [plan.allocation, plan.lines, book.holdings, book.loading, scenario]);
-
-  // Rounding can leave the two sides a few hundred rupees apart; the largest
-  // buy absorbs it so the order nets to zero.
-  const trades = useMemo(() => {
-    const all = rows.flatMap((r) => r.trades);
-    const net = all.reduce((s, t) => s + t.amount, 0);
-    const buy = all
-      .filter((t) => t.amount > 0)
-      .sort((a, b) => b.amount - a.amount)[0];
-    if (buy && net !== 0) buy.amount -= net;
-    return all;
-  }, [rows]);
+  const { rows, trades } = useMemo(
+    () =>
+      !plan.allocation || book.loading
+        ? { rows: [], trades: [] }
+        : rebalance(plan.lines, book.holdings, (sleeve) => segmentColor(sleeve, plan.allocation ?? undefined)),
+    [plan.allocation, plan.lines, book.holdings, book.loading],
+  );
 
   if (!client) {
     return (
@@ -177,7 +53,7 @@ export function RebalanceView() {
   const moved = trades
     .filter((t) => t.amount > 0)
     .reduce((s, t) => s + t.amount, 0);
-  const totalDrift = rows.reduce((s, r) => s + Math.abs(r.drift), 0) / 2;
+  const totalDrift = offModel(rows);
   const loading = book.loading || plan.loading;
 
   async function confirm() {
@@ -264,7 +140,7 @@ export function RebalanceView() {
 
           {preparing ? (
             <Preparing
-              client={planFor}
+              client={client.id}
               className="mt-6"
               lines={[
                 `Valuing ${first}'s holdings`,

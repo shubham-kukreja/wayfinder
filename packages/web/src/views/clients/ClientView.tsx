@@ -66,7 +66,7 @@ export function ClientView() {
   const book = useBook(one, toRange(period));
   const me = book.clients[0];
   const demoOn = useDemo();
-  const model = useCoreAllocation({ client: demoOn ? undefined : client?.id });
+  const model = useCoreAllocation({ client: client?.id });
   const { allocation } = model;
   // Demo: the first tab becomes CORE's Summary, and what Overview showed
   // (performance, value, mix vs model) moves to the top of Holdings.
@@ -217,7 +217,7 @@ export function ClientView() {
           {model.portfolio && (
             <p className="mt-0.5 text-[13px] text-muted">Model portfolio: {model.portfolio.name}</p>
           )}
-          {!demoOn && model.error && (
+          {model.error && (
             <p role="alert" className="mt-0.5 text-[13px] text-danger-500">
               No model portfolio: {model.error}
             </p>
