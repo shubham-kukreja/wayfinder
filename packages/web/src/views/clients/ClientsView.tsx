@@ -58,9 +58,7 @@ export function ClientsView({ name }: { name: string }) {
     <div className="mx-auto w-full max-w-[1440px] px-8 py-8">
       <header className="flex flex-wrap items-start justify-between gap-6">
         <h1 className="font-display text-[28px] leading-tight text-ink motion-safe:animate-rise-in">
-          {greeting()}
-          <br />
-          <span className="text-muted">{name}</span>
+          {greeting()} <span className="text-muted">{name.split(" ")[0]}</span>
         </h1>
         <dl className="flex flex-wrap items-start gap-x-10 gap-y-3 motion-safe:animate-rise-in motion-safe:[animation-delay:300ms]">
           <HeadStat label="Clients" value={String(CLIENTS.length)} />
