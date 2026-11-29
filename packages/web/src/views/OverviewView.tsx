@@ -9,6 +9,8 @@ import { CHANGES, SUMMARY, ENGINES, FEEDS, FRESHNESS, JUDGEMENT, PENDING, STANCE
 import { EnginePanel } from "./overview/EnginePanels.js";
 import { ReviewPanel, type Decision } from "./overview/ReviewPanel.js";
 import { Working } from "./overview/Working.js";
+import { demo, useDemoState } from "../demo/demoStore.js";
+import { showToast } from "../demo/ui.js";
 
 // Two views: Today (where the model stands and what advisors use) and
 // Research and inputs (the three kinds of input and the research engine). Content is static (lib/overviewData.ts) apart from the
@@ -24,13 +26,21 @@ const VIEWS: ReadonlyArray<{ id: View; label: string }> = [
 const CARD = "rounded-xl border border-line bg-paper";
 
 export function OverviewView() {
-  const [decisions, setDecisions] = useState<Record<number, Decision>>({});
-  const [reviewing, setReviewing] = useState(false);
+  const [localDecisions, setDecisions] = useState<Record<number, Decision>>({});
+  // Demo mode keeps decisions in the demo store, so Compare & Publish sees them.
+  const demoState = useDemoState();
+  const decisions = demoState.on ? demoState.decisions : localDecisions;
+  const decide = (id: number, d: Decision) => {
+    if (!demoState.on) return setDecisions((m) => ({ ...m, [id]: d }));
+    demo.decide(id, d);
+    if (d === "approved") showToast("Approved · added to draft model", { label: "Compare & Publish", to: "/reviews/decide" });
+  };
+  const [params, setParams] = useSearchParams();
+  const [reviewing, setReviewing] = useState(() => params.get("review") === "1");
   const pending = PENDING.filter((f) => !decisions[f.id]).length;
   const close = useCallback(() => setReviewing(false), []);
   // Today's view loads once per visit, not again on each switch back.
   const [loaded, setLoaded] = useState(false);
-  const [params, setParams] = useSearchParams();
   const view: View = params.get("view") === "research" ? "research" : "today";
   const setView = (v: View) => setParams(v === "today" ? {} : { view: v }, { replace: true });
 
@@ -50,7 +60,7 @@ export function OverviewView() {
 
       {view === "today" ? (
         <>
-          <TodaysView pending={pending} onReview={() => setReviewing(true)} ready={loaded} onReady={() => setLoaded(true)} />
+          <TodaysView pending={pending} resultsReviewed={decisions[65] != null && decisions[66] != null} onReview={() => setReviewing(true)} ready={loaded} onReady={() => setLoaded(true)} />
           <div className="mt-6 grid grid-cols-1 gap-6 lg:grid-cols-3">
             <AllocationOut />
             <FundsOut />
@@ -69,7 +79,7 @@ export function OverviewView() {
         </>
       )}
 
-      {reviewing && <ReviewPanel findings={PENDING} decisions={decisions} onDecide={(id, d) => setDecisions((m) => ({ ...m, [id]: d }))} onClose={close} />}
+      {reviewing && <ReviewPanel findings={PENDING} decisions={decisions} onDecide={decide} onClose={close} />}
     </div>
   );
 }
@@ -92,7 +102,7 @@ function CardHead({ title, note, to, link }: { title: string; note?: string; to?
 
 const TODAY_STEPS = ["Reading the latest data", "Comparing with the published allocation", "Collecting new findings"];
 
-function TodaysView({ pending, onReview, ready, onReady }: { pending: number; onReview: () => void; ready: boolean; onReady: () => void }) {
+function TodaysView({ pending, resultsReviewed, onReview, ready, onReady }: { pending: number; resultsReviewed: boolean; onReview: () => void; ready: boolean; onReady: () => void }) {
   return (
     <section aria-label="Today's view" className={`mt-6 ${CARD}`}>
       <CardHead
@@ -146,7 +156,7 @@ function TodaysView({ pending, onReview, ready, onReady }: { pending: number; on
                     />
                     <span>
                       {c.text}
-                      {c.pending && <span className="ml-1.5 rounded bg-warn-50 px-1.5 py-0.5 text-[11px] font-semibold text-warn-800">pending review</span>}
+                      {c.pending && !resultsReviewed && <span className="ml-1.5 rounded bg-warn-50 px-1.5 py-0.5 text-[11px] font-semibold text-warn-800">pending review</span>}
                     </span>
                   </li>
                 ))}

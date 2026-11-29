@@ -4,6 +4,8 @@ import { NODE_LABELS } from "@wayfinder/engine";
 import { AllocationBar, segmentSwatchStyle } from "../components/AllocationBar.js";
 import { InfoPopover } from "../components/ui/InfoPopover.js";
 import { formatPct, formatScore, formatSignedPct } from "../lib/format.js";
+import { DemoDecide, useChangedFindings } from "../demo/DemoDecide.js";
+import { useDemoState } from "../demo/demoStore.js";
 import {
   getDraftStatus,
   getSnapshotDiff,
@@ -267,7 +269,10 @@ export function HistoryView({ section = "decide" }: { section?: GovernanceSectio
     }
   }
 
-  const draftChanges = draftStatus?.diff.totalChanges ?? 0;
+  // Demo mode: the draft carries the approved findings until v14 is published.
+  const demoState = useDemoState();
+  const demoChanged = useChangedFindings();
+  const draftChanges = demoState.on ? (demoState.published ? 0 : demoChanged.length) : (draftStatus?.diff.totalChanges ?? 0);
   // Before anything is published there is no other side to diff against, so
   // every input reads as changed. Treated as real drift that number is
   // alarming and wrong; it is a bootstrap state, not a warning.
@@ -324,9 +329,9 @@ export function HistoryView({ section = "decide" }: { section?: GovernanceSectio
             <div className="text-[11px] font-bold uppercase leading-4 tracking-eyebrow text-muted">Last published</div>
             <div className="mt-2 flex items-baseline gap-2">
               <span className="font-display text-[44px] font-extrabold leading-none tracking-[-0.04em] tabular-nums text-ink">
-                {lastPublished ? daysSince(lastPublished.createdAt) : "—"}
+                {demoState.on ? (demoState.published ? 0 : daysSince("2026-11-27")) : lastPublished ? daysSince(lastPublished.createdAt) : "—"}
               </span>
-              <span className="text-[13px] text-muted">{lastPublished ? "days ago" : "never published"}</span>
+              <span className="text-[13px] text-muted">{demoState.on || lastPublished ? "days ago" : "never published"}</span>
             </div>
           </div>
 
@@ -340,7 +345,7 @@ export function HistoryView({ section = "decide" }: { section?: GovernanceSectio
                   hasBaseline && draftChanges > 0 ? "text-warn-600" : "text-ink"
                 }`}
               >
-                {draftStatus === null ? "—" : draftChanges}
+                {draftStatus === null && !demoState.on ? "—" : draftChanges}
               </span>
               <span className="text-[13px] text-muted">
                 {!hasBaseline ? "inputs, no baseline yet" : draftChanges === 1 ? "changed input" : "changed inputs"}
@@ -365,7 +370,9 @@ export function HistoryView({ section = "decide" }: { section?: GovernanceSectio
       )}
       {loadError && <p className="mt-4 text-[13px] text-danger-500">Failed to load history: {loadError}</p>}
 
-      {tab === "decide" && (
+      {tab === "decide" && demoState.on && <DemoDecide />}
+
+      {tab === "decide" && !demoState.on && (
         <DecideTab
           reviews={reviews ?? []}
           draftStatus={draftStatus}

@@ -24,11 +24,15 @@ import { Sidebar } from "./components/shell/Sidebar.js";
 import { TopBar } from "./components/shell/TopBar.js";
 import { MobileNav } from "./components/shell/MobileNav.js";
 import { DraftStatusBanner } from "./components/DraftStatusBanner.js";
+import { DemoChrome } from "./demo/ui.js";
+import { DemoPrefetch, EndCard, ImpactView } from "./demo/DemoScreens.js";
+import { useDemo } from "./demo/demoStore.js";
 
 // Every screen reads core-jobs-service (/v1); the legacy server is retired.
 export default function App() {
   const { pathname } = useLocation();
   const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
+  const demoOn = useDemo();
 
   useLayoutEffect(() => {
     const previous = window.history.scrollRestoration;
@@ -42,8 +46,12 @@ export default function App() {
     window.scrollTo(0, 0);
   }, [pathname]);
 
+  // The demo's closing card stands alone, without the app's chrome.
+  if (demoOn && pathname === "/demo/end") return <EndCard />;
+
   return (
     <div className="flex min-h-screen bg-paper">
+      <DemoChrome />
       <Sidebar collapsed={sidebarCollapsed} onToggle={() => setSidebarCollapsed((prev) => !prev)} />
       <div className="flex min-w-0 flex-1 flex-col">
         <TopBar />
@@ -51,6 +59,7 @@ export default function App() {
         <CoreSessionGate>{(user) => (
           <>
             {pathname.startsWith("/model/") && <DraftStatusBanner />}
+            {demoOn && <DemoPrefetch />}
             <Routes>
               <Route path="/" element={<Navigate to="/clients" replace />} />
               <Route path="/allocation" element={<AllocationView />} />
@@ -75,6 +84,7 @@ export default function App() {
               <Route path="/reviews/decide" element={<HistoryView section="decide" />} />
               <Route path="/reviews/history" element={<HistoryView section="history" />} />
               <Route path="/reviews/cadence" element={<HistoryView section="cadence" />} />
+              <Route path="/reviews/impact" element={demoOn ? <ImpactView /> : <Navigate to="/reviews/decide" replace />} />
               <Route path="/notes" element={<NotesView />} />
               <Route path="/notes/:id" element={<NoteEditorView />} />
               <Route path="/backtest" element={<Navigate to="/backtest/runs" replace />} />

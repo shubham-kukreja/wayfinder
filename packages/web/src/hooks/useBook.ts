@@ -1,7 +1,7 @@
 import { useMemo } from "react";
 import { changeOf, holdingValues, inRange, lotsOf, rangeStart, series, timeline, type HoldingValue, type Point, type Range } from "../lib/aum.js";
 import { loadOrders, type Client, type Order } from "../lib/clients.js";
-import { useNavs } from "./useNavs.js";
+import { prefetchNavs, useNavs } from "./useNavs.js";
 
 export interface ClientBook {
   client: Client;
@@ -16,6 +16,14 @@ export interface ClientBook {
  * the range, the change excluding new money, holdings by fund, and each
  * client's current value. `version` re-reads orders after one is placed.
  */
+/** Starts loading the NAVs `useBook(clients)` will need (demo mode). */
+export function prefetchBook(clients: Client[]): void {
+  const all = clients.flatMap((c) => loadOrders(c.id));
+  if (all.length === 0) return;
+  const codes = [...new Set(all.flatMap((o) => o.lines.map((l) => l.schemeCode)))];
+  prefetchNavs(codes, all.reduce((m, o) => (o.date < m ? o.date : m), all[0]!.date));
+}
+
 export function useBook(clients: Client[], range: Range, version = 0) {
   const orders = useMemo(() => clients.map((c) => ({ client: c, orders: loadOrders(c.id) })), [clients, version]);
   const all = useMemo(() => orders.flatMap((o) => o.orders), [orders]);

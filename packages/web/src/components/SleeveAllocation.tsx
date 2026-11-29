@@ -62,6 +62,7 @@ export function SleeveAllocation({
   onSelect,
   renderDetail,
   renderValue,
+  renderNeutral,
   className = "",
 }: {
   allocation: Allocation;
@@ -77,6 +78,8 @@ export function SleeveAllocation({
   renderDetail?: (id: string) => ReactNode;
   /** Replaces the weight on the right of a row (e.g. weight and amount). */
   renderValue?: (id: string, weight: number) => ReactNode;
+  /** Wraps the "Neutral: x% ±y%" text (the demo hangs a popover on it). */
+  renderNeutral?: (id: string, label: string, delta: number, content: ReactNode) => ReactNode;
   className?: string;
 }) {
   const rows = filter === "all" ? allocation.rollup : allocation.rollup.filter((r) => rollupGroup(r.id) === filter);
@@ -130,8 +133,15 @@ export function SleeveAllocation({
                 </span>
                 {delta !== null && (
                   <span className="shrink-0 text-[13px] tabular-nums text-muted">
-                    Neutral: {formatPct(row.portfolioWeight - delta, 1)}{" "}
-                    <span className={delta >= 0 ? "text-brand-800" : "text-danger-500"}>{formatSignedPct(delta, 2)}</span>
+                    {(() => {
+                      const content = (
+                        <>
+                          Neutral: {formatPct(row.portfolioWeight - delta, 1)}{" "}
+                          <span className={delta >= 0 ? "text-brand-800" : "text-danger-500"}>{formatSignedPct(delta, 2)}</span>
+                        </>
+                      );
+                      return renderNeutral ? renderNeutral(row.id, row.label, delta, content) : content;
+                    })()}
                   </span>
                 )}
               </div>

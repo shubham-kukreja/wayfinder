@@ -1,4 +1,4 @@
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { Link, useNavigate, useParams } from "react-router-dom";
 import {
   AllocationBar,
@@ -29,10 +29,26 @@ import { basketById } from "../../lib/baskets.js";
 import {
   assetClassOf,
   clientById,
+  holdingsOf,
+  loadOrders,
   placeOrder,
   type FundChoice,
 } from "../../lib/clients.js";
+import type { FundScore } from "../../lib/coreApi.js";
 import { formatPct } from "../../lib/format.js";
+import { MODEL, SUMMARY } from "../../demo/demoData.js";
+import { useDemo } from "../../demo/demoStore.js";
+import {
+  AdjustedLine,
+  CompactFunds,
+  OrderSummary,
+  ReviewOrder,
+  SummarySteps,
+  ScorePopover,
+  TiltPopover,
+  WhyPortfolio,
+  type Adjustment,
+} from "../../demo/InvestDemo.js";
 
 // Invest more for a client: the amount; the model's sleeves (the Allocation page
 // widget, in the model's order) with one or two funds and the rupees for
@@ -90,8 +106,14 @@ export function InvestView() {
     setPos(toPos(v));
   };
   const [step, setStep] = useState<Step>(0);
+  // Each step opens at the top of the page, not wherever the last one was scrolled to.
+  useEffect(() => {
+    window.scrollTo(0, 0);
+  }, [step]);
   const [filter, setFilter] = useState<SleeveFilter>("all");
   const [depth, setDepth] = useState<AllocationDepth>("overview");
+  // Demo: the split under the amount starts folded to one plain line.
+  const [splitOpen, setSplitOpen] = useState(false);
   const [sending, setSending] = useState(false);
   // After the amount is chosen, the funds step first plays a short moment
   // while the sleeves fill in, then shows the plan.
@@ -119,6 +141,56 @@ export function InvestView() {
     [plan.lines],
   );
 
+  // ---- demo mode (investor video): see src/demo ----
+  const demoOn = useDemo();
+
+  // Selection is personal: a fund the client already holds a lot of is
+  // skipped for the next in its peer set (largest-cap is left alone).
+  const [adjust, setAdjust] = useState<Adjustment | null>(null);
+  const adjustTried = useRef(false);
+  useEffect(() => {
+    if (!demoOn || !client || adjustTried.current || step < 1 || plan.loading || plan.lines.length === 0) return;
+    adjustTried.current = true;
+    const held = holdingsOf(loadOrders(client.id));
+    const equity = held.filter((h) => assetClassOf(h.sleeve) === "equity").reduce((s, h) => s + h.invested, 0);
+    const byCode = new Map(held.map((h) => [h.schemeCode, h.invested]));
+    if (equity <= 0) return;
+    // Picked funds the client already holds, largest holding first; the
+    // first with an eligible fund to swap in (not held either) is adjusted.
+    const candidates: Array<{ line: PlannedLine; slot: FundSlot; fund: FundChoice; v: number }> = [];
+    for (const line of plan.lines) {
+      if (assetClassOf(line.sleeve) !== "equity" || line.sleeve === "equity.large") continue;
+      for (const slot of line.funds) {
+        const v = slot.fund ? byCode.get(slot.fund.schemeCode) : undefined;
+        if (v && slot.fund) candidates.push({ line, slot, fund: slot.fund, v });
+      }
+    }
+    candidates.sort((a, b) => b.v - a.v);
+    for (const c of candidates) {
+      const taken = new Set(c.line.funds.map((f) => f.fund?.schemeCode));
+      const next = c.line.options.find(
+        (o) => (o.status === "shortlist" || o.status === "below_cutoff") && !taken.has(o.schemeCode) && !byCode.has(o.schemeCode),
+      );
+      if (!next) continue;
+      // Pin every slot, in rank order, or the skipped fund would refill one.
+      const kept = c.line.funds.map((f) => f.fund).filter((f): f is FundChoice => !!f && f.schemeCode !== c.fund.schemeCode);
+      [...kept, next].forEach((f, i) => i < c.line.funds.length && plan.pick(c.line.sleeve, i, f));
+      setAdjust({ sleeve: c.line.sleeve, slot: c.slot.slot, skipped: c.fund, used: next, share: c.v / equity, undone: false });
+      return;
+    }
+  }, [demoOn, step, plan.loading, plan.lines]);
+
+  // Fund rows cascade in, in page order.
+  const cascade = useMemo(() => {
+    const m = new Map<string, number>();
+    let i = 0;
+    for (const l of plan.lines) {
+      m.set(l.sleeve, i);
+      i += l.funds.length;
+    }
+    return m;
+  }, [plan.lines]);
+
   if (!client) {
     return (
       <div className="mx-auto w-full max-w-[1440px] px-8 py-8 text-sm text-muted">
@@ -137,6 +209,18 @@ export function InvestView() {
     ? (bySleeve.get(choosing.sleeve) ?? null)
     : null;
   const choosingSlot = choosingLine?.funds[choosing!.slot] ?? null;
+  // Demo: what CORE does while the recommendations load, and how long each
+  // step holds (uneven, so it reads as work rather than a timer).
+  const traceLines = [
+    `Reading ${first}'s profile and income need…`,
+    `Applying model ${MODEL.version}, published ${MODEL.published.replace(/ \d{4}$/, "")}…`,
+    `Tilting ${plan.lines.length} sleeves on ${MODEL.signals} signals…`,
+    "Ranking funds within each peer set…",
+    `Checking overlap with ${client.id === "kabir-sethi" ? "his" : "their"} ${holdingsOf(loadOrders(client.id)).length} holdings…`,
+  ];
+  const traceTimes = [520, 380, 760, 1050, 620];
+  const scoreFor = (sleeve: string, code: string): FundScore | null =>
+    plan.rankingFor(sleeve)?.funds.find((f) => f.scheme_code === code) ?? null;
 
   function confirm() {
     placeOrder(client!.id, {
@@ -224,7 +308,8 @@ export function InvestView() {
             <span>₹10,000</span>
             <span>₹1 Cr</span>
           </div>
-          <div className="mt-4 flex flex-wrap items-center gap-2">
+          <div className="mt-4 flex flex-wrap items-center justify-between gap-4">
+          <div className="flex flex-wrap items-center gap-2">
             {PRESETS.map((p) => (
               <button
                 key={p}
@@ -241,7 +326,48 @@ export function InvestView() {
               </button>
             ))}
           </div>
-          {plan.allocation ? (
+          {/* Demo: the next step sits beside the presets; the split folds below. */}
+          {demoOn && (
+            <PrimaryButton
+              disabled={amount < 1000 || plan.lines.length === 0}
+              onClick={() => {
+                setPreparing(true);
+                setStep(1);
+              }}
+            >
+              Show fund recommendations
+            </PrimaryButton>
+          )}
+          </div>
+          {plan.allocation && demoOn ? (
+            <div className="mt-6 border-t border-line pt-5">
+              <button
+                type="button"
+                onClick={() => setSplitOpen((v) => !v)}
+                aria-expanded={splitOpen}
+                aria-label={splitOpen ? "Hide the split" : "Show the split"}
+                className="flex w-full items-center justify-between gap-6 text-left"
+              >
+                <span className="text-[15px] font-semibold text-ink">
+                  How is the {formatRupeesCompact(amount).replace(/\.0(?=(L|Cr)$)/, "")} investment split?
+                </span>
+                <svg viewBox="0 0 16 16" className={`h-4 w-4 shrink-0 text-ink transition-transform duration-150 ${splitOpen ? "rotate-180" : ""}`} fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                  <path d="M4 6l4 4 4-4" />
+                </svg>
+              </button>
+              {splitOpen && (
+                <div className="mt-4 motion-safe:animate-rise-in">
+                  <TabRow
+                    options={DEPTH_OPTIONS}
+                    value={depth}
+                    onChange={setDepth}
+                    className="mb-5"
+                  />
+                  <AllocationBar allocation={plan.allocation} depth={depth} />
+                </div>
+              )}
+            </div>
+          ) : plan.allocation ? (
             <div className="mt-8 border-t border-line pt-6">
               {/* The same allocation display as Allocation's top card. */}
               <TabRow
@@ -257,6 +383,7 @@ export function InvestView() {
               Loading the model allocation…
             </p>
           )}
+          {!demoOn && (
           <div className="mt-8 flex justify-end">
             <PrimaryButton
               disabled={amount < 1000 || plan.lines.length === 0}
@@ -268,10 +395,20 @@ export function InvestView() {
               Show funds
             </PrimaryButton>
           </div>
+          )}
         </section>
       )}
 
-      {step === 1 && plan.allocation && preparing && (
+      {step === 1 && plan.allocation && preparing && demoOn && (
+        <SummarySteps
+          steps={traceLines}
+          times={traceTimes}
+          hold={plan.loading}
+          onDone={() => setPreparing(false)}
+        />
+      )}
+
+      {step === 1 && plan.allocation && preparing && !demoOn && (
         <Preparing
           className="mt-8"
           lines={[
@@ -285,7 +422,49 @@ export function InvestView() {
 
       {step === 1 && plan.allocation && !preparing && (
         <div className="mt-8 animate-rise-in">
+          {demoOn && (
+            <OrderSummary
+              amount={formatRupeesCompact(total)}
+              sleeves={plan.lines.length}
+              funds={buys.length}
+              version={MODEL.version}
+              published={MODEL.published}
+              adjust={adjust}
+              first={first}
+            />
+          )}
+          {demoOn ? (
+            <CompactFunds
+              lines={plan.lines}
+              title={`${formatRupeesCompact(total).replace(/\.0(?=(L|Cr)$)/, "")} across ${buys.length} funds`}
+              total={formatRupeesCompact(total).replace(/\.0(?=(L|Cr)$)/, "")}
+              deltaFor={(sleeve) => {
+                const g = plan.allocation!.groups;
+                const node = g.equity.nodes[sleeve] ?? g.debt.nodes[sleeve] ?? g.metals.nodes[sleeve];
+                return node ? node.vsNeutralFinal : null;
+              }}
+              scoreFor={scoreFor}
+              onChange={(sleeve, slot) => setChoosing({ sleeve, slot })}
+              adjust={adjust}
+              onUndo={() => {
+                if (!adjust) return;
+                const line = bySleeve.get(adjust.sleeve);
+                for (const f of line?.funds ?? []) plan.reset(adjust.sleeve, f.slot);
+                setAdjust({ ...adjust, undone: true });
+              }}
+              first={first}
+            />
+          ) : (
           <SleeveAllocation
+            renderNeutral={
+              demoOn
+                ? (sleeve, label, delta, content) => (
+                    <TiltPopover sleeve={sleeve} label={label} delta={delta}>
+                      {content}
+                    </TiltPopover>
+                  )
+                : undefined
+            }
             allocation={plan.allocation}
             filter={filter}
             onFilter={setFilter}
@@ -310,15 +489,42 @@ export function InvestView() {
             }}
             renderDetail={(sleeve) => {
               const line = bySleeve.get(sleeve);
-              return line ? (
-                <FundRows
-                  line={line}
-                  loading={plan.loading}
-                  onChange={(slot) => setChoosing({ sleeve, slot })}
-                />
-              ) : null;
+              if (!line) return null;
+              const adj =
+                demoOn && adjust && !adjust.undone && adjust.sleeve === sleeve
+                  ? adjust
+                  : null;
+              return (
+                <>
+                  <FundRows
+                    line={line}
+                    loading={plan.loading}
+                    onChange={(slot) => setChoosing({ sleeve, slot })}
+                    demo={
+                      demoOn
+                        ? {
+                            start: cascade.get(sleeve) ?? 0,
+                            adjusted: !!adj,
+                            scoreFor: (code) => scoreFor(sleeve, code),
+                          }
+                        : null
+                    }
+                  />
+                  {adj && (
+                    <AdjustedLine
+                      first={first}
+                      adj={adj}
+                      onUndo={() => {
+                        for (const f of line.funds) plan.reset(adj.sleeve, f.slot);
+                        setAdjust({ ...adj, undone: true });
+                      }}
+                    />
+                  )}
+                </>
+              );
             }}
           />
+          )}
 
           <div className="mt-6 flex flex-wrap items-center justify-between gap-3">
             <button
@@ -346,7 +552,22 @@ export function InvestView() {
       )}
 
       {step === 2 && (
-        <section className="mt-8 rounded-xl border border-line bg-paper animate-rise-in">
+        <div
+          className={
+            demoOn
+              ? "mt-8 grid grid-cols-1 items-start gap-6 xl:grid-cols-[minmax(0,1fr)_420px]"
+              : ""
+          }
+        >
+        <section className={`${demoOn ? "" : "mt-8 "}rounded-xl border border-line bg-paper animate-rise-in`}>
+          {demoOn ? (
+            <ReviewOrder
+              name={client.name}
+              total={total}
+              buys={buys.map((b) => ({ sleeve: b.sleeve, label: b.label, color: b.color, fund: b.slot.fund, amount: b.slot.amount }))}
+            />
+          ) : (
+          <>
           <div className="flex flex-wrap items-baseline justify-between gap-2 px-6 pb-3 pt-5">
             <h2 className="text-lg font-semibold text-ink">
               Order for {client.name}
@@ -387,6 +608,8 @@ export function InvestView() {
               {formatRupees(total)}
             </span>
           </div>
+          </>
+          )}
           <div className="flex flex-wrap items-center justify-between gap-3 border-t border-line px-6 py-4">
             <button
               type="button"
@@ -403,6 +626,20 @@ export function InvestView() {
             </PrimaryButton>
           </div>
         </section>
+        {demoOn && (
+          <WhyPortfolio
+            first={first}
+            example={
+              bySleeve.get("equity.large")?.funds[0]?.fund ?? null
+            }
+            total={total}
+            adjust={adjust}
+            holdings={holdingsOf(loadOrders(client.id)).length}
+            liquid={bySleeve.get("debt.liquid")?.amount ?? 0}
+            monthlyIncome={SUMMARY[client.id]?.monthlyIncome ?? null}
+          />
+        )}
+        </div>
       )}
 
       {step === 3 && (
@@ -483,14 +720,22 @@ function FundRows({
   line,
   loading,
   onChange,
+  demo,
 }: {
   line: PlannedLine;
   loading: boolean;
   onChange: (slot: number) => void;
+  /** Demo mode: cascade offset, the slot CORE adjusted, and sub-scores. */
+  demo: {
+    start: number;
+    /** CORE adjusted this sleeve: its pins are not the advisor's choice. */
+    adjusted: boolean;
+    scoreFor: (code: string) => FundScore | null;
+  } | null;
 }) {
   return (
     <ul className="border-l border-line">
-      {line.funds.map((s) => {
+      {line.funds.map((s, i) => {
         const share = line.amount > 0 ? s.amount / line.amount : 1;
         const score =
           s.fund?.source === "ranking" && s.fund.composite != null
@@ -499,7 +744,8 @@ function FundRows({
         return (
           <li
             key={s.slot}
-            className="grid grid-cols-[48px_minmax(0,1fr)_auto_auto] items-center gap-x-4 py-2 pl-4"
+            className={`grid grid-cols-[48px_minmax(0,1fr)_auto_auto] items-center gap-x-4 py-2 pl-4 ${demo ? "motion-safe:animate-rise-in" : ""}`}
+            style={demo ? { animationDelay: `${(demo.start + i) * 40}ms` } : undefined}
           >
             <span className="text-[13px] tabular-nums text-muted">
               {line.funds.length > 1 ? `${Math.round(share * 100)}%` : "All"}
@@ -525,8 +771,14 @@ function FundRows({
                       />
                     </span>
                   )}
-                  {meta(s.fund)}
-                  {s.overridden && " · chosen by you"}
+                  {demo && s.fund.source === "ranking" ? (
+                    <ScorePopover fund={s.fund} score={demo.scoreFor(s.fund.schemeCode)}>
+                      {meta(s.fund)}
+                    </ScorePopover>
+                  ) : (
+                    meta(s.fund)
+                  )}
+                  {s.overridden && !demo?.adjusted && " · chosen by you"}
                 </span>
               )}
             </span>

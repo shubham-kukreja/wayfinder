@@ -16,6 +16,22 @@ async function fetchNavs(codes: string[], from: string): Promise<NavMap> {
   return out;
 }
 
+function cached(codes: string[], from: string): Promise<NavMap> {
+  const key = `${[...codes].sort().join(",")}@${from}`;
+  let p = cache.get(key);
+  if (!p) {
+    p = fetchNavs([...new Set(codes)].sort(), from);
+    cache.set(key, p);
+    p.catch(() => cache.delete(key));
+  }
+  return p;
+}
+
+/** Starts loading NAVs ahead of the page that needs them (demo mode). */
+export function prefetchNavs(codes: string[], from: string): void {
+  if (codes.length > 0) cached(codes, from).catch(() => undefined);
+}
+
 /** Daily NAVs for the funds, from the given date (cached per page load). */
 export function useNavs(codes: string[], from: string | null): { navs: NavMap | null; error: string | null } {
   const key = from ? `${[...codes].sort().join(",")}@${from}` : "";
@@ -23,13 +39,7 @@ export function useNavs(codes: string[], from: string | null): { navs: NavMap | 
   useEffect(() => {
     if (!key || codes.length === 0 || !from) return;
     let live = true;
-    let p = cache.get(key);
-    if (!p) {
-      p = fetchNavs([...new Set(codes)].sort(), from);
-      cache.set(key, p);
-      p.catch(() => cache.delete(key));
-    }
-    p.then((navs) => live && setState({ key, navs, error: null })).catch(
+    cached(codes, from).then((navs) => live && setState({ key, navs, error: null })).catch(
       (e: unknown) => live && setState({ key, navs: null, error: e instanceof Error ? e.message : String(e) }),
     );
     return () => {

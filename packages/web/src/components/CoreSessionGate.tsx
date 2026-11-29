@@ -1,6 +1,7 @@
 import { useEffect, useState, type ReactNode } from "react";
 import { CoreApiError, coreAuth, type CoreUser } from "../lib/coreApi.js";
 import { CoreSignIn } from "../views/funds/CoreSignIn.js";
+import { useDemo } from "../demo/demoStore.js";
 
 // Screens that read core-jobs-service (/v1) render inside this gate. The main
 // login signs in to core as well, so this only asks when that session is
@@ -12,6 +13,7 @@ let known: State = "checking";
 export function CoreSessionGate({ children }: { children: (user: CoreUser) => ReactNode }) {
   const [state, setState] = useState<State>(known);
   const [error, setError] = useState<string | null>(null);
+  const demoOn = useDemo();
 
   useEffect(() => {
     if (state !== "checking") return;
@@ -29,7 +31,8 @@ export function CoreSessionGate({ children }: { children: (user: CoreUser) => Re
     return () => ac.abort();
   }, [state]);
 
-  if (state === "checking") return <div className="px-6 py-10 text-sm text-muted">Loading…</div>;
+  // In demo mode the page stays blank rather than flashing "Loading…".
+  if (state === "checking") return demoOn ? null : <div className="px-6 py-10 text-sm text-muted">Loading…</div>;
   if (state === "out") return <CoreSignIn error={error} onSignedIn={(user) => setState((known = user))} />;
   return <>{children(state)}</>;
 }

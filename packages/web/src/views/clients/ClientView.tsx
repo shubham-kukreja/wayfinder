@@ -1,4 +1,4 @@
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { Link, useParams } from "react-router-dom";
 import { segmentColor } from "../../components/AllocationBar.js";
 import { AumChart } from "../../components/clients/AumChart.js";
@@ -14,17 +14,20 @@ import { useCoreAllocation } from "../../hooks/useCoreAllocation.js";
 import { cagr, xirr, type Range } from "../../lib/aum.js";
 import { formatRupees, formatRupeesCompact } from "../../lib/backtestFormat.js";
 import { basketById } from "../../lib/baskets.js";
-import { assetClassOf, clientById, resetOrders } from "../../lib/clients.js";
+import { assetClassOf, clientById, resetOrders, type Order } from "../../lib/clients.js";
 import { formatPct, formatSignedPct } from "../../lib/format.js";
 import { shortFundName } from "./ClientsView.js";
 import { ClientHarvest, ClientPnl } from "./ClientTax.js";
 import { PlusIcon, RebalanceIcon } from "../../components/clients/icons.js";
+import { ClientSummary, hasSummary } from "../../demo/ClientSummary.js";
+import { NOTES } from "../../demo/demoData.js";
+import { useDemo } from "../../demo/demoStore.js";
 
 // A client: value and returns over a chosen period, value over time, mix
 // against the model, holdings and activity, with Invest more and Rebalance
 // as the two actions.
 
-type Tab = "overview" | "holdings" | "pnl" | "tax" | "activity";
+type Tab = "overview" | "holdings" | "pnl" | "tax" | "activity" | "notes";
 const TABS: Array<{ id: Tab; label: string }> = [
   { id: "overview", label: "Overview" },
   { id: "holdings", label: "Holdings" },
@@ -63,6 +66,10 @@ export function ClientView() {
   const book = useBook(one, toRange(period), version);
   const { allocation } = useCoreAllocation();
   const me = book.clients[0];
+  const demoOn = useDemo();
+  // Demo: the first tab becomes CORE's Summary, and what Overview showed
+  // (performance, value, mix vs model) moves to the top of Holdings.
+  const summaryOn = demoOn && hasSummary(client?.id);
 
   const holdings = useMemo(
     () =>
@@ -98,6 +105,89 @@ export function ClientView() {
   const periodLabel =
     period === "All" ? "since first investment" : `over ${period}`;
   const annualNote = "Annualised, from 1 year";
+
+  // Demo: the performance figures read in Cr and L.
+  const money = (v: number) => (demoOn ? formatRupeesCompact(v) : formatRupees(Math.round(v)));
+  const signedMoney = (v: number) => (demoOn ? `${v >= 0 ? "+" : "−"}${formatRupeesCompact(Math.abs(v))}` : signedRupees(v));
+  const performance = (
+    <>
+          {!summaryOn && (
+          <div className="mt-6 flex flex-wrap items-center justify-between gap-4">
+            <h2 className="text-[15px] font-semibold text-ink">Performance</h2>
+            <Segmented
+              options={PERIODS}
+              value={period}
+              onChange={setPeriod}
+              label="Period"
+            />
+          </div>
+          )}
+          <dl className={`${summaryOn ? "mt-6" : "mt-3"} grid grid-cols-2 rounded-xl border border-line sm:grid-cols-5 sm:divide-x sm:divide-line`}>
+            <Stat
+              label="Value"
+              value={book.loading ? "…" : money(value)}
+              note={`${money(invested)} invested`}
+            />
+            {/* Demo: one period for every figure; Total gain is all-time on All. */}
+            {summaryOn && period !== "All" ? (
+              <Stat
+                label="Total gain"
+                chip={<PeriodChip value={period} onChange={setPeriod} />}
+                value={book.loading ? "…" : book.change.pct == null ? "–" : signedMoney(book.change.amount)}
+                note={book.change.pct == null ? "No history in this period" : `over ${period}, new money excluded`}
+                className={tone(book.change.pct == null ? null : book.change.amount)}
+              />
+            ) : (
+            <Stat
+              label="Total gain"
+              chip={summaryOn ? <PeriodChip value={period} onChange={setPeriod} /> : undefined}
+              value={book.loading ? "…" : signedMoney(gain)}
+              note={
+                invested > 0
+                  ? `${formatSignedPct(gain / invested, 2)} on money invested`
+                  : ""
+              }
+              className={tone(gain)}
+            />
+            )}
+            <Stat
+              label={summaryOn ? "Change" : `Change ${periodLabel}`}
+              chip={summaryOn ? <PeriodChip value={period} onChange={setPeriod} /> : undefined}
+              value={
+                book.change.pct == null
+                  ? "–"
+                  : formatSignedPct(book.change.pct, 2)
+              }
+              note={
+                book.change.pct == null
+                  ? "No history in this period"
+                  : `${signedMoney(book.change.amount)}, new money excluded`
+              }
+              className={tone(book.change.pct)}
+            />
+            <Stat
+              label="XIRR"
+              value={periodXirr == null ? "–" : formatSignedPct(periodXirr, 2)}
+              note={
+                periodXirr == null
+                  ? annualNote
+                  : `Money-weighted, ${periodLabel}`
+              }
+              className={tone(periodXirr)}
+            />
+            <Stat
+              label="CAGR"
+              value={periodCagr == null ? "–" : formatSignedPct(periodCagr, 2)}
+              note={
+                periodCagr == null
+                  ? annualNote
+                  : `Time-weighted, ${periodLabel}`
+              }
+              className={tone(periodCagr)}
+            />
+          </dl>
+    </>
+  );
 
   return (
     <div className="mx-auto w-full max-w-[1440px] px-8 py-8">
@@ -135,9 +225,18 @@ export function ClientView() {
         </div>
       </header>
 
+      {/* Demo: performance sits above the tabs, with the two actions on its line. */}
+      {summaryOn && performance}
+
       <div className="mt-6 border-b border-line">
         <TabRow
-          options={TABS}
+          options={
+            summaryOn
+              ? [{ id: "overview" as const, label: "Overview" }, ...TABS.slice(1), { id: "notes" as const, label: "Notes" }]
+              : demoOn
+                ? [...TABS, { id: "notes" as const, label: "Notes" }]
+                : TABS
+          }
           value={tab}
           onChange={setTab}
           className="border-b-0"
@@ -150,68 +249,11 @@ export function ClientView() {
         </p>
       )}
 
-      {tab === "overview" && (
+      {tab === "overview" && summaryOn && <ClientSummary client={client} />}
+
+      {((tab === "overview" && !summaryOn) || (tab === "holdings" && summaryOn)) && (
         <>
-          <div className="mt-6 flex flex-wrap items-center justify-between gap-4">
-            <h2 className="text-[15px] font-semibold text-ink">Performance</h2>
-            <Segmented
-              options={PERIODS}
-              value={period}
-              onChange={setPeriod}
-              label="Period"
-            />
-          </div>
-          <dl className="mt-3 grid grid-cols-2 rounded-xl border border-line sm:grid-cols-5 sm:divide-x sm:divide-line">
-            <Stat
-              label="Value"
-              value={book.loading ? "…" : formatRupees(Math.round(value))}
-              note={`${formatRupees(Math.round(invested))} invested`}
-            />
-            <Stat
-              label="Total gain"
-              value={book.loading ? "…" : signedRupees(gain)}
-              note={
-                invested > 0
-                  ? `${formatSignedPct(gain / invested, 2)} on money invested`
-                  : ""
-              }
-              className={tone(gain)}
-            />
-            <Stat
-              label={`Change ${periodLabel}`}
-              value={
-                book.change.pct == null
-                  ? "–"
-                  : formatSignedPct(book.change.pct, 2)
-              }
-              note={
-                book.change.pct == null
-                  ? "No history in this period"
-                  : `${signedRupees(book.change.amount)}, new money excluded`
-              }
-              className={tone(book.change.pct)}
-            />
-            <Stat
-              label="XIRR"
-              value={periodXirr == null ? "–" : formatSignedPct(periodXirr, 2)}
-              note={
-                periodXirr == null
-                  ? annualNote
-                  : `Money-weighted, ${periodLabel}`
-              }
-              className={tone(periodXirr)}
-            />
-            <Stat
-              label="CAGR"
-              value={periodCagr == null ? "–" : formatSignedPct(periodCagr, 2)}
-              note={
-                periodCagr == null
-                  ? annualNote
-                  : `Time-weighted, ${periodLabel}`
-              }
-              className={tone(periodCagr)}
-            />
-          </dl>
+          {!summaryOn && performance}
 
           <section className="mt-6 overflow-hidden rounded-xl border border-line bg-paper">
             <h2 className="px-5 pb-3 pt-4 text-[15px] font-semibold text-ink">
@@ -223,7 +265,7 @@ export function ClientView() {
               loading={book.loading}
             />
           </section>
-          <div className="mt-6 grid grid-cols-1 items-start gap-6 lg:grid-cols-2">
+          <div className={`mt-6 grid grid-cols-1 items-start gap-6 ${tab === "holdings" ? "" : "lg:grid-cols-2"}`}>
             <section className="rounded-xl border border-line bg-paper px-5 py-4">
               <div className="flex items-baseline justify-between">
                 <h2 className="text-[15px] font-semibold text-ink">
@@ -286,6 +328,8 @@ export function ClientView() {
                 ))}
               </ul>
             </section>
+            {/* On Holdings the full table follows, so the top five would repeat it. */}
+            {tab !== "holdings" && (
             <section className="rounded-xl border border-line bg-paper">
               <div className="flex items-baseline justify-between px-5 pb-3 pt-4">
                 <h2 className="text-[15px] font-semibold text-ink">
@@ -330,6 +374,7 @@ export function ClientView() {
                 ))}
               </ul>
             </section>
+            )}
           </div>
         </>
       )}
@@ -419,35 +464,49 @@ export function ClientView() {
         </section>
       )}
 
+      {tab === "notes" && (
+        <section className="mt-6 rounded-xl border border-line bg-paper">
+          <div className="flex items-baseline justify-between px-5 pb-3 pt-4">
+            <h2 className="text-[15px] font-semibold text-ink">Advisor notes</h2>
+            <span className="text-[13px] text-muted">
+              {(NOTES[client.id] ?? []).length} note{(NOTES[client.id] ?? []).length === 1 ? "" : "s"}
+            </span>
+          </div>
+          {(NOTES[client.id] ?? []).length === 0 ? (
+            <p className="border-t border-line px-5 py-6 text-[13px] text-muted">No notes on {client.name.split(" ")[0]} yet.</p>
+          ) : (
+            <ul className="divide-y divide-line border-t border-line">
+              {(NOTES[client.id] ?? []).map((n) => (
+                <li key={n.date + n.text} className="px-5 py-4">
+                  <p className="text-[12px] tabular-nums text-muted">{fmtDay(n.date)} · Advisor note</p>
+                  <p className="mt-1 text-[14px] leading-relaxed text-ink">{n.text}</p>
+                </li>
+              ))}
+            </ul>
+          )}
+        </section>
+      )}
+
       {tab === "activity" && (
         <section className="mt-6 rounded-xl border border-line bg-paper">
           <ul className="divide-y divide-line">
-            {(me?.orders ?? []).map((o) => (
-              <li
-                key={o.id}
-                className="flex flex-wrap items-center gap-x-6 gap-y-1 px-5 py-3"
-              >
-                <span className="w-28 text-[13px] tabular-nums text-ink-2">
-                  {fmtDay(o.date)}
-                </span>
-                <span className="flex-1 text-[13px] text-muted">
-                  {o.kind === "rebalance"
-                    ? `Rebalanced toward the model, ${o.lines.length} trades`
-                    : o.kind === "harvest"
-                      ? `Booked long-term gains and reinvested, ${o.lines.length / 2} fund${o.lines.length === 2 ? "" : "s"}`
-                      : `Invested across ${o.lines.length} funds`}
-                </span>
-                <span className="text-[14px] font-semibold tabular-nums text-ink">
-                  {o.kind === "rebalance" || o.kind === "harvest"
-                    ? formatRupees(
-                        o.lines
-                          .filter((l) => l.amount > 0)
-                          .reduce((s, l) => s + l.amount, 0),
-                      ) + " moved"
-                    : formatRupees(o.amount)}
-                </span>
-              </li>
-            ))}
+            {(me?.orders ?? []).flatMap((o, i, all) => {
+              // Advisor notes (demo) sit among the orders by date.
+              const notes = demoOn ? (NOTES[client.id] ?? []).filter((n) => n.date >= o.date && (i === 0 || n.date < all[i - 1]!.date)) : [];
+              return [...notes.map((n) => ({ note: n })), { order: o }];
+            }).map((item) =>
+              "note" in item ? (
+                <li key={`note-${item.note.date}`} className="flex flex-wrap items-center gap-x-6 gap-y-1 px-5 py-3">
+                  <span className="w-28 text-[13px] tabular-nums text-ink-2">{fmtDay(item.note.date)}</span>
+                  <span className="flex-1 text-[13px] text-ink">
+                    <span className="mr-2 rounded bg-paper-2 px-1.5 py-0.5 text-[11px] font-semibold text-ink-2">Advisor note</span>
+                    {item.note.text}
+                  </span>
+                </li>
+              ) : (
+                <OrderItem key={item.order.id} o={item.order} />
+              ),
+            )}
           </ul>
           {placed && (
             <div className="border-t border-line px-5 py-3 text-right">
@@ -469,20 +528,102 @@ export function ClientView() {
   );
 }
 
+function OrderItem({ o }: { o: Order }) {
+  return (
+    <li
+      className="flex flex-wrap items-center gap-x-6 gap-y-1 px-5 py-3"
+    >
+      <span className="w-28 text-[13px] tabular-nums text-ink-2">
+        {fmtDay(o.date)}
+      </span>
+      <span className="flex-1 text-[13px] text-muted">
+        {o.kind === "rebalance"
+          ? `Rebalanced toward the model, ${o.lines.length} trades`
+          : o.kind === "harvest"
+            ? `Booked long-term gains and reinvested, ${o.lines.length / 2} fund${o.lines.length === 2 ? "" : "s"}`
+            : `Invested across ${o.lines.length} funds`}
+      </span>
+      <span className="text-[14px] font-semibold tabular-nums text-ink">
+        {o.kind === "rebalance" || o.kind === "harvest"
+          ? formatRupees(
+              o.lines
+                .filter((l) => l.amount > 0)
+                .reduce((s, l) => s + l.amount, 0),
+            ) + " moved"
+          : formatRupees(o.amount)}
+      </span>
+    </li>
+  );
+}
+
+/** A small chip on a figure that picks its period from a short menu. */
+function PeriodChip({ value, onChange }: { value: Period; onChange: (p: Period) => void }) {
+  const [open, setOpen] = useState(false);
+  const ref = useRef<HTMLSpanElement>(null);
+  useEffect(() => {
+    if (!open) return;
+    const close = (e: MouseEvent) => !ref.current?.contains(e.target as Node) && setOpen(false);
+    document.addEventListener("mousedown", close);
+    return () => document.removeEventListener("mousedown", close);
+  }, [open]);
+  return (
+    <span ref={ref} className="relative">
+      <button
+        type="button"
+        onClick={() => setOpen((v) => !v)}
+        aria-haspopup="listbox"
+        aria-expanded={open}
+        className="inline-flex h-6 items-center gap-1 rounded-md bg-paper-2 px-2 text-[12px] font-semibold tabular-nums text-ink-2 transition-colors duration-150 ease-out hover:bg-paper-3 hover:text-ink"
+      >
+        {value}
+        <svg viewBox="0 0 16 16" className="h-3 w-3" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+          <path d="M4 6l4 4 4-4" />
+        </svg>
+      </button>
+      {open && (
+        <ul role="listbox" className="absolute right-0 top-7 z-30 w-20 rounded-md border border-line bg-paper py-1 shadow-xl">
+          {PERIODS.map((p) => (
+            <li key={p}>
+              <button
+                type="button"
+                role="option"
+                aria-selected={p === value}
+                onClick={() => {
+                  onChange(p);
+                  setOpen(false);
+                }}
+                className={`w-full px-3 py-1.5 text-left text-[12px] tabular-nums hover:bg-paper-2 ${p === value ? "font-semibold text-ink" : "text-ink-2"}`}
+              >
+                {p}
+              </button>
+            </li>
+          ))}
+        </ul>
+      )}
+    </span>
+  );
+}
+
 function Stat({
   label,
   value,
   note,
+  chip,
   className = "text-ink",
 }: {
   label: string;
   value: string;
   note?: string;
+  /** A control beside the label (the demo's period chip). */
+  chip?: ReactNode;
   className?: string;
 }) {
   return (
     <div className="border-line px-5 py-4 [&:nth-child(n+3)]:border-t sm:[&:nth-child(n+3)]:border-t-0">
-      <dt className="text-[13px] text-muted">{label}</dt>
+      <dt className="flex items-center justify-between gap-2 text-[13px] text-muted">
+        {label}
+        {chip}
+      </dt>
       <dd
         className={`mt-1 text-[22px] font-semibold tabular-nums ${className}`}
       >

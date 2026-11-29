@@ -5,10 +5,10 @@ import { useBook, type ClientBook } from "../../hooks/useBook.js";
 import { segmentColor } from "../../components/AllocationBar.js";
 import type { Range } from "../../lib/aum.js";
 import { formatRupees } from "../../lib/backtestFormat.js";
-import { CLIENTS, loadOrders } from "../../lib/clients.js";
-import { WATCHED_FUNDS } from "../../lib/overviewData.js";
+import { CLIENTS } from "../../lib/clients.js";
 import { useCoreAllocation } from "../../hooks/useCoreAllocation.js";
 import { formatSignedPct } from "../../lib/format.js";
+import { useDemo } from "../../demo/demoStore.js";
 
 // The distributor's home: total AUM and its change, AUM over time, top
 // holdings across the book, and every client's account below.
@@ -48,6 +48,11 @@ export function ClientsView({ name }: { name: string }) {
   }, [book.clients, tab]);
 
   const pct = book.change.pct;
+  const demoOn = useDemo();
+
+  // In demo mode the page waits for its data (prefetched at start) rather
+  // than showing the greeting over empty figures.
+  if (demoOn && book.loading) return <div className="min-h-[80vh]" aria-busy="true" />;
 
   return (
     <div className="mx-auto w-full max-w-[1440px] px-8 py-8">
@@ -68,8 +73,6 @@ export function ClientsView({ name }: { name: string }) {
           />
         </dl>
       </header>
-
-      <IntelligenceNudge held={book.loading ? null : new Map(book.holdings.map((h) => [h.schemeCode, h.value]))} />
 
       {book.error && <p className="mt-4 text-[13px] text-danger-500">Failed to load NAVs: {book.error}</p>}
 
@@ -167,85 +170,6 @@ export function ClientsView({ name }: { name: string }) {
         </aside>
       </div>
     </div>
-  );
-}
-
-/**
- * What Intelligence says that matters for this book: flags on funds the
- * clients hold, and how the model's tilt affects new money.
- */
-function IntelligenceNudge({ held }: { held: Map<string, number> | null }) {
-  const [open, setOpen] = useState(false);
-  const flagged = useMemo(
-    () =>
-      WATCHED_FUNDS.map((f) => ({
-        ...f,
-        holders: CLIENTS.filter((c) => loadOrders(c.id).some((o) => o.lines.some((l) => l.schemeCode === f.code))).length,
-      })).filter((f) => f.holders > 0),
-    [],
-  );
-  const items = [
-    ...flagged.map((f) => ({
-      key: f.code,
-      tone: "bg-warn-200",
-      title: `${f.flag} at ${f.name}`,
-      detail: `${f.holders} client${f.holders === 1 ? "" : "s"}${held?.get(f.code) ? ` · ${formatRupees(Math.round(held.get(f.code)!))}` : ""}`,
-      to: `/funds/${f.code}`,
-      action: "Review fund",
-    })),
-    {
-      key: "tilt",
-      tone: "bg-brand-500",
-      title: "New money leans slightly to equity",
-      detail: "Growth is beating expectations while rates rise",
-      to: "/overview",
-      action: "See why",
-    },
-  ];
-  return (
-    <section aria-label="From Intelligence" className="mt-6 rounded-xl border border-line bg-paper motion-safe:animate-rise-in motion-safe:[animation-delay:330ms]">
-      <div className="flex items-center justify-between gap-3 px-5 pb-3 pt-4">
-        <h2 className="text-[15px] font-semibold text-ink">For your clients</h2>
-        <Link
-          to="/overview"
-          className="inline-flex h-8 shrink-0 items-center rounded-md bg-ink px-3 text-[13px] font-semibold text-paper transition-colors duration-150 ease-out hover:bg-ink-2"
-        >
-          Intelligence overview →
-        </Link>
-      </div>
-      <ul className="divide-y divide-line border-t border-line">
-        {(open ? items : items.slice(0, 1)).map((it) => (
-          <li key={it.key} className="flex items-center gap-4 px-5 py-3">
-            <span className={`h-2 w-2 shrink-0 rounded-full ${it.tone}`} aria-hidden="true" />
-            <div className="min-w-0 flex-1">
-              <p className="text-[13px] font-semibold text-ink">{it.title}</p>
-              <p className="text-[12px] text-muted">{it.detail}</p>
-            </div>
-            {!open && items.length > 1 && (
-              <button
-                type="button"
-                onClick={() => setOpen(true)}
-                aria-expanded={false}
-                className="shrink-0 rounded-md bg-paper-2 px-2 py-1 text-[12px] font-semibold text-ink-2 hover:text-ink"
-                title="Show the other updates"
-              >
-                +{items.length - 1}
-              </button>
-            )}
-            <Link to={it.to} className="shrink-0 text-[13px] font-semibold text-ink underline decoration-line underline-offset-4 hover:decoration-ink">
-              {it.action} →
-            </Link>
-          </li>
-        ))}
-        {open && (
-          <li>
-            <button type="button" onClick={() => setOpen(false)} aria-expanded className="w-full px-5 py-2.5 text-left text-[12px] text-muted hover:text-ink">
-              Show less
-            </button>
-          </li>
-        )}
-      </ul>
-    </section>
   );
 }
 

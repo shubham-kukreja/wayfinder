@@ -11,6 +11,9 @@ import { useInvestmentPlan } from "../../hooks/useInvestmentPlan.js";
 import { formatRupees } from "../../lib/backtestFormat.js";
 import { clientById, placeOrder, type OrderLine } from "../../lib/clients.js";
 import { formatPct } from "../../lib/format.js";
+import { driftFor } from "../../demo/demoData.js";
+import { useDemoState } from "../../demo/demoStore.js";
+import { synthRows } from "../../demo/rebalance.js";
 
 // Rebalance a client back to the model: each sleeve's value against the
 // model weight × the client's total. Sleeves more than BAND off get trades:
@@ -48,8 +51,14 @@ export function RebalanceView() {
   const [done, setDone] = useState(false);
   const [preparing, setPreparing] = useState(true);
 
+  // Demo: once model v14 is published, drifted clients rebalance from their
+  // scenario so this page agrees with the Publish impact table.
+  const demoState = useDemoState();
+  const scenario = demoState.on && demoState.published ? driftFor(client?.id) : null;
+
   const rows: Row[] = useMemo(() => {
     if (!plan.allocation || book.loading) return [];
+    if (scenario) return synthRows(plan.lines, book.holdings, scenario);
     const total = book.holdings.reduce((s, h) => s + h.value, 0);
     if (total <= 0) return [];
     const base = plan.lines.map((l) => {
@@ -119,7 +128,7 @@ export function RebalanceView() {
         trades,
       };
     });
-  }, [plan.allocation, plan.lines, book.holdings, book.loading]);
+  }, [plan.allocation, plan.lines, book.holdings, book.loading, scenario]);
 
   // Rounding can leave the two sides a few hundred rupees apart; the largest
   // buy absorbs it so the order nets to zero.
