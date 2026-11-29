@@ -1,10 +1,13 @@
-// The Overview page's content. Static, for showing how the pieces fit: there
-// is no pipeline behind this page, and decisions made on it are not saved.
+// Overview content that nothing computes yet, written by hand on 27 Nov 2026.
+// The live parts of the page come from core (lib/overviewApi.ts). Illustrative,
+// with nothing behind it: the regime label and confidence, theme momentum,
+// sector readings, funds under watch and the scenarios. The summary and "what
+// changed" are commentary on the allocation of that date.
 //
-// Taken from core on 27 Nov 2026: the published allocation and its driver
-// scores, data freshness, fund scores, and the research findings (with their
-// quotes and sources). Illustrative, with nothing behind it yet: the regime
-// label and confidence, theme momentum, and the scenarios.
+// FRESHNESS, STANCE and PENDING are fixed copies from that date for demo mode
+// (src/demo), whose script must not move with core.
+
+export const WRITTEN = "27 Nov 2026";
 
 export const FRESHNESS = { research: "31 Oct 2026", prices: "26 Nov 2026", published: "27 Nov 2026" };
 
@@ -26,22 +29,6 @@ export const CHANGES = [
   { text: "IT and pharma results read as beats, up from mixed", tone: "good" as const, pending: true },
 ];
 
-export const FEEDS = [
-  { name: "Fund NAVs", source: "MF APIs", date: "26 Nov" },
-  { name: "Markets and indices", source: "NSE, Yahoo", date: "31 Oct" },
-  { name: "Fund flows", source: "AMFI", date: "31 Oct" },
-  { name: "Fundamentals and estimates", source: "FactSet", date: "31 Oct" },
-  { name: "Macro and rates", source: "MOSPI, OECD, RBI, US Treasury", date: "31 Oct" },
-];
-
-export const JUDGEMENT = [
-  { label: "Policy-neutral mix", value: "55 / 35 / 10", to: "/methodology" },
-  { label: "Veto rules armed", value: "20, none firing", to: "/methodology" },
-  { label: "Manual overrides", value: "None", to: "/model/overrides" },
-  { label: "Last published", value: "27 Nov 2026", to: "/reviews/history" },
-  { label: "Next review", value: "In 91 days", to: "/reviews/cadence" },
-];
-
 export interface Finding {
   id: number;
   label: string;
@@ -55,7 +42,7 @@ export interface Finding {
   sources: number;
 }
 
-/** Research findings awaiting a person's decision. */
+/** Demo mode's research findings. */
 export const PENDING: Finding[] = [
   {
     id: 70,
@@ -180,40 +167,6 @@ export const REGIME = {
   ],
 };
 
-const DRIVER: Record<string, string> = {
-  valuation: "Valuation",
-  relvalue: "Relative value",
-  eps_growth_diff: "Earnings growth gap",
-  revisions: "Earnings revisions",
-  margin_cycle: "Margin cycle",
-  carry: "Carry",
-  credit_spread: "Credit spread",
-  liquidity: "Liquidity",
-  rate_cycle: "Rate cycle",
-  ratio: "Gold-silver ratio",
-  real_rates: "Real rates",
-  industrial: "Industrial demand",
-};
-
-const sleeve = (name: string, score: number, weight: number, neutral: number, drivers: Record<string, number>) => {
-  const sorted = Object.entries(drivers).sort((a, b) => b[1] - a[1]);
-  const [hi, lo] = [sorted[0]!, sorted[sorted.length - 1]!];
-  return { name, score, weight, neutral, strongest: `${DRIVER[hi[0]]} ${hi[1]}`, weakest: `${DRIVER[lo[0]]} ${lo[1]}` };
-};
-
-/** Sleeve scores from the published run, highest first. */
-export const SLEEVES = [
-  sleeve("Liquid debt", 80, 14.3, 14.0, { carry: 100, credit_spread: 50, liquidity: 90, rate_cycle: 80 }),
-  sleeve("Corporate bonds", 75, 12.2, 12.2, { carry: 100, credit_spread: 100, liquidity: 65, rate_cycle: 35 }),
-  sleeve("Mid cap", 62, 11.5, 11.0, { relvalue: 59, valuation: 85 }),
-  sleeve("Large cap", 61, 25.7, 24.8, { eps_growth_diff: 50, relvalue: 52, valuation: 84 }),
-  sleeve("Gilts", 59, 8.0, 8.8, { carry: 97, credit_spread: 50, liquidity: 75, rate_cycle: 20 }),
-  sleeve("Silver", 56, 2.5, 2.5, { ratio: 69, real_rates: 45 }),
-  sleeve("International", 50, 10.7, 11.0, { eps_growth_diff: 55, margin_cycle: 12, revisions: 74 }),
-  sleeve("Small cap", 49, 8.0, 8.2, { relvalue: 37, valuation: 56 }),
-  sleeve("Gold", 39, 7.0, 7.5, { industrial: 50, ratio: 31, real_rates: 40 }),
-];
-
 export const THEMES = [
   { name: "Rate-hike repricing", momentum: "Rising", touches: "Debt, banks", note: "Short rates trade well above the repo rate" },
   { name: "Credit boom, funding gap", momentum: "Rising", touches: "Banks", note: "Loans growing faster than deposits" },
@@ -247,10 +200,3 @@ export const SCENARIOS = [
   { name: "Earnings upgrades broaden", moves: [2.0, -1.5, -0.5], note: "Equity is added across large and mid caps" },
 ];
 
-/** The top-ranked fund in the largest categories, from the latest fund scoring. */
-export const TOP_FUNDS = [
-  { code: "118632", name: "Nippon India Large Cap", category: "Large cap", score: 95.7 },
-  { code: "122639", name: "Parag Parikh Flexi Cap", category: "Flexi cap", score: 94.9 },
-  { code: "120403", name: "Invesco India Mid Cap", category: "Mid cap", score: 91.9 },
-  { code: "118778", name: "Nippon India Small Cap", category: "Small cap", score: 89.2 },
-];

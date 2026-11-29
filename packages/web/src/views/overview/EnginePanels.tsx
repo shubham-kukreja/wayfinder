@@ -1,6 +1,7 @@
 import type { ReactNode } from "react";
 import { Link } from "react-router-dom";
-import { REGIME, SCENARIOS, SECTORS, SLEEVES, STANCE, THEMES, WATCHED_FUNDS, type EngineId } from "../../lib/overviewData.js";
+import type { SleeveScore, Stance } from "../../lib/overviewApi.js";
+import { REGIME, SCENARIOS, SECTORS, THEMES, WATCHED_FUNDS, type EngineId } from "../../lib/overviewData.js";
 
 // What each engine module found, shown under the module tiles.
 
@@ -11,13 +12,13 @@ const GOOD = "bg-brand-50 text-brand-800";
 const QUIET = "bg-paper-2 text-ink-2";
 const WATCH = "bg-warn-50 text-warn-800";
 
-export function EnginePanel({ id }: { id: EngineId }) {
+export function EnginePanel({ id, sleeves, stance }: { id: EngineId; sleeves: SleeveScore[]; stance: Stance[] }) {
   if (id === "regime") return <Regime />;
-  if (id === "outlook") return <Outlook />;
+  if (id === "outlook") return <Outlook sleeves={sleeves} />;
   if (id === "holdings") return <Holdings />;
   if (id === "narrative") return <Narratives />;
   if (id === "scoring") return <Scoring />;
-  return <Scenarios />;
+  return <Scenarios stance={stance} />;
 }
 
 function Frame({ title, note, link, children }: { title: string; note: string; link?: { to: string; label: string }; children: ReactNode }) {
@@ -74,11 +75,11 @@ function Regime() {
   );
 }
 
-function Outlook() {
+function Outlook({ sleeves }: { sleeves: SleeveScore[] }) {
   return (
     <Frame title="Sleeve outlook" note="Each sleeve's score from its drivers, with what helps and hurts it most." link={{ to: "/allocation", label: "Allocation" }}>
       <Table head={["Sleeve", "Score", "Strongest", "Weakest", "Tilt"]}>
-        {SLEEVES.map((s) => (
+        {sleeves.map((s) => (
           <tr key={s.name}>
             <td className="px-5 py-2.5 font-semibold text-ink">{s.name}</td>
             <td className="px-5 py-2.5">
@@ -161,15 +162,15 @@ function Scoring() {
   );
 }
 
-function Scenarios() {
+function Scenarios({ stance }: { stance: Stance[] }) {
   return (
     <Frame title="What would move the allocation" note="Change in asset class weights, in percentage points." link={{ to: "/model/overrides", label: "Overrides" }}>
-      <Table head={["Scenario", ...STANCE.map((s) => s.name), "What changes"]}>
+      <Table head={["Scenario", ...stance.map((s) => s.name), "What changes"]}>
         {SCENARIOS.map((s) => (
           <tr key={s.name}>
             <td className="px-5 py-3 font-semibold text-ink">{s.name}</td>
             {s.moves.map((m, i) => (
-              <td key={STANCE[i]!.name} className={`px-5 py-3 font-semibold tabular-nums ${moveTone(m)}`}>
+              <td key={i} className={`px-5 py-3 font-semibold tabular-nums ${moveTone(m)}`}>
                 {signed(m)}
               </td>
             ))}

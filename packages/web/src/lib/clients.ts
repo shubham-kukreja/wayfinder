@@ -1,10 +1,12 @@
+import { useSyncExternalStore } from "react";
 import type { Allocation } from "@wayfinder/engine";
-import { basketById, basketLabel } from "./baskets.js";
-import type { FundScore } from "./coreApi.js";
+import { basketById, basketLabel, setBaskets, type Basket } from "./baskets.js";
+import { coreFetch, type FundScore } from "./coreApi.js";
 
-// Clients, for now a frontend fixture: people, each in a basket (a
-// core risk profile). Their plan is derived live from the model allocation
-// and Fund Rankings; nothing about a client is stored server-side yet.
+// Clients and their orders live in core-jobs-service (/v1/clients,
+// /v1/orders). They are loaded once into this module (loadBook, behind
+// BookGate), so pages read them synchronously. A client's plan is derived
+// live from the model allocation and Fund Rankings.
 
 export interface Client {
   id: string;
@@ -20,23 +22,8 @@ export interface Client {
   city: string;
 }
 
-// Clients sit in different archetypes; every archetype uses the Balanced
-// model for now (lib/baskets.ts).
-const A = (id: string) => {
-  const b = basketById(id)!;
-  return { basket: id, basketName: basketLabel(b) };
-};
-
-export const CLIENTS: Client[] = [
-  { id: "hrishikesh-patwardhan", name: "Hrishikesh Patwardhan", netWorth: 3_40_00_000, investable: 10_00_000, since: "2024-02-12", city: "Mumbai", ...A("a4") },
-  { id: "devika-ramaswamy", name: "Devika Ramaswamy", netWorth: 1_10_00_000, investable: 5_00_000, since: "2024-06-03", city: "Bengaluru", ...A("a5") },
-  { id: "kabir-sethi", name: "Kabir Sethi", netWorth: 6_75_00_000, investable: 25_00_000, since: "2024-03-18", city: "Delhi", ...A("a3b-ii") },
-  { id: "nandini-chaturvedi", name: "Nandini Chaturvedi", netWorth: 85_00_000, investable: 3_00_000, since: "2025-01-20", city: "Chennai", ...A("a2") },
-  { id: "arjun-venkataraman", name: "Arjun Venkataraman", netWorth: 2_20_00_000, investable: 10_00_000, since: "2024-09-09", city: "Jaipur", ...A("a3a") },
-  { id: "ritika-bhattacharjee", name: "Ritika Bhattacharjee", netWorth: 1_60_00_000, investable: 5_00_000, since: "2025-04-14", city: "Pune", ...A("a4") },
-  { id: "zoya-merchant", name: "Zoya Merchant", netWorth: 4_10_00_000, investable: 15_00_000, since: "2025-07-07", city: "Gurugram", ...A("a4") },
-  { id: "parth-oberoi", name: "Parth Oberoi", netWorth: 70_00_000, investable: 2_00_000, since: "2026-08-25", city: "Hyderabad", ...A("a1") },
-];
+/** Every client, once loadBook has run. */
+export let CLIENTS: Client[] = [];
 
 export const clientById = (id: string | undefined) => CLIENTS.find((c) => c.id === id) ?? null;
 
@@ -121,7 +108,7 @@ export function planLines(allocation: Allocation, investable: number, color: (id
   return lines;
 }
 
-// ---- orders and holdings (kept in this browser) ---------------------------------
+// ---- orders and holdings --------------------------------------------------------
 
 export interface OrderLine {
   sleeve: string;
@@ -142,96 +129,157 @@ export interface Order {
   kind?: "invest" | "rebalance" | "harvest";
 }
 
-// Past investments, split across one fund per sleeve in roughly the model's
-// weights. Values over time come from real NAVs.
-type Seed = Omit<OrderLine, "amount"> & { share: number };
-const L = (sleeve: string, label: string, schemeCode: string, schemeName: string, share: number): Seed => ({ sleeve, label, schemeCode, schemeName, share });
+interface WireClient {
+  id: string;
+  name: string;
+  city: string;
+  net_worth: number;
+  investable: number;
+  basket: string;
+  since: string;
+}
 
-// Three line-ups of real funds (from Fund Rankings and fund search), so the
-// book holds a spread of funds rather than one set.
-const LINEUPS: Record<"a" | "b" | "c", Seed[]> = {
-  a: [
-    L("equity.large", "Large Cap", "119018", "HDFC Large Cap Fund", 0.25),
-    L("equity.mid", "Mid Cap", "118668", "Nippon India Growth Mid Cap Fund", 0.12),
-    L("equity.small", "Small Cap", "119589", "Sundaram Small Cap Fund", 0.08),
-    L("equity.intl", "International", "119517", "Aditya Birla Sun Life International Equity Fund", 0.1),
-    L("debt.liquid", "Liquid", "118701", "Nippon India Liquid Fund", 0.14),
-    L("debt.corporate", "Corporate", "133791", "Kotak Corporate Bond Fund", 0.12),
-    L("debt.gilt", "Gilt", "120520", "Invesco India Gilt Fund", 0.09),
-    L("metals.gold", "Gold", "119781", "Kotak Gold Fund", 0.07),
-    L("metals.silver", "Silver", "150615", "Axis Silver Fund of Fund", 0.03),
-  ],
-  b: [
-    L("equity.large", "Large Cap", "118632", "Nippon India Large Cap Fund", 0.15),
-    L("equity.large", "Large Cap", "118269", "Canara Robeco Large Cap Fund", 0.1),
-    L("equity.mid", "Mid Cap", "120403", "Invesco India Mid Cap Fund", 0.12),
-    L("equity.small", "Small Cap", "118778", "Nippon India Small Cap Fund", 0.08),
-    L("equity.intl", "International", "118551", "Franklin U. S. Opportunities Equity Active Fund of Funds", 0.1),
-    L("debt.liquid", "Liquid", "119091", "HDFC Liquid Fund", 0.14),
-    L("debt.corporate", "Corporate", "120692", "ICICI Prudential Corporate Bond Fund", 0.12),
-    L("debt.gilt", "Gilt", "120520", "Invesco India Gilt Fund", 0.09),
-    L("metals.gold", "Gold", "119132", "HDFC Gold ETF Fund of Fund", 0.07),
-    L("metals.silver", "Silver", "149775", "ICICI Prudential Silver ETF FOF", 0.03),
-  ],
-  c: [
-    L("equity.large", "Large Cap", "118825", "Mirae Asset Large Cap Fund", 0.25),
-    L("equity.mid", "Mid Cap", "118989", "HDFC Mid Cap Fund", 0.12),
-    L("equity.small", "Small Cap", "125354", "Axis Small Cap Fund", 0.08),
-    L("equity.intl", "International", "119517", "Aditya Birla Sun Life International Equity Fund", 0.1),
-    L("debt.liquid", "Liquid", "118701", "Nippon India Liquid Fund", 0.14),
-    L("debt.corporate", "Corporate", "133791", "Kotak Corporate Bond Fund", 0.12),
-    L("debt.gilt", "Gilt", "120520", "Invesco India Gilt Fund", 0.09),
-    L("metals.gold", "Gold", "118663", "Nippon India Gold Savings Fund", 0.07),
-    L("metals.silver", "Silver", "150615", "Axis Silver Fund of Fund", 0.03),
-  ],
+interface WireBasket extends Omit<Basket, "id" | "riskCapacity" | "profile"> {
+  key: string;
+  risk_capacity: string;
+  risk_profile: string | null;
+}
+
+interface WireOrder {
+  id: string;
+  client: string;
+  date: string;
+  kind: NonNullable<Order["kind"]>;
+  amount: number;
+  source: "records" | "app";
+  lines: Array<{ sleeve: string; label: string; scheme_code: string; scheme_name: string; amount: number }>;
+}
+
+const toOrder = (o: WireOrder): Order => ({
+  id: o.id,
+  date: o.date,
+  kind: o.kind,
+  amount: o.amount,
+  seed: o.source === "records",
+  lines: o.lines.map((l) => ({ sleeve: l.sleeve, label: l.label, schemeCode: l.scheme_code, schemeName: l.scheme_name, amount: l.amount })),
+});
+
+async function fetchOrders(client?: string): Promise<WireOrder[]> {
+  const out: WireOrder[] = [];
+  let cursor: string | null = null;
+  do {
+    const q = new URLSearchParams({ limit: "500" });
+    if (client) q.set("client", client);
+    if (cursor) q.set("cursor", cursor);
+    const res: { data: WireOrder[]; next_cursor: string | null } = await coreFetch(`/v1/orders?${q}`);
+    out.push(...res.data);
+    cursor = res.next_cursor;
+  } while (cursor);
+  return out;
+}
+
+/** Orders by client id, newest first. */
+let orders = new Map<string, Order[]>();
+let version = 0;
+let loaded = false;
+const listeners = new Set<() => void>();
+
+function changed() {
+  version += 1;
+  listeners.forEach((l) => l());
+}
+
+const subscribe = (l: () => void) => {
+  listeners.add(l);
+  return () => listeners.delete(l);
 };
 
-function seedOrder(id: string, date: string, amount: number, lineup: keyof typeof LINEUPS = "a"): Order {
-  const lines = LINEUPS[lineup].map(({ share, ...l }) => ({ ...l, amount: Math.round((amount * share) / 100) * 100 }));
-  lines[0]!.amount += amount - lines.reduce((s, l) => s + l.amount, 0);
-  return { id, date, amount, lines, seed: true };
+/** Changes whenever the loaded book does. */
+export const useBookVersion = () => useSyncExternalStore(subscribe, () => version);
+
+export const bookLoaded = () => loaded;
+
+let loading: Promise<void> | null = null;
+
+// Counts saved changes, so a load that began before one is not applied over it.
+let writes = 0;
+
+async function fetchBook(): Promise<void> {
+  const before = writes;
+  const [baskets, clients, all] = await Promise.all([
+    coreFetch<{ data: WireBasket[] }>("/v1/baskets"),
+    coreFetch<{ data: WireClient[] }>("/v1/clients"),
+    fetchOrders(),
+  ]);
+  if (writes !== before) return fetchBook();
+  setBaskets(
+    baskets.data.map(({ key, risk_capacity, risk_profile, ...b }) => ({ ...b, id: key, riskCapacity: risk_capacity, profile: risk_profile })),
+  );
+  CLIENTS = clients.data.map((c) => {
+    const b = basketById(c.basket);
+    return {
+      id: c.id,
+      name: c.name,
+      city: c.city,
+      netWorth: c.net_worth,
+      investable: c.investable,
+      basket: c.basket,
+      basketName: b ? basketLabel(b) : c.basket,
+      since: c.since,
+    };
+  });
+  const by = new Map<string, Order[]>();
+  for (const o of all) by.set(o.client, [...(by.get(o.client) ?? []), toOrder(o)]);
+  orders = by;
+  loaded = true;
+  changed();
 }
 
-const SEED_ORDERS: Record<string, Order[]> = {
-  "hrishikesh-patwardhan": [seedOrder("a1", "2024-02-12", 60_00_000, "a"), seedOrder("a2", "2025-03-10", 25_00_000, "c")],
-  "devika-ramaswamy": [seedOrder("p1", "2024-06-03", 30_00_000, "b")],
-  "kabir-sethi": [seedOrder("r1", "2024-03-18", 1_50_00_000, "a"), seedOrder("r2", "2025-06-16", 40_00_000, "b"), seedOrder("r3", "2026-05-11", 20_00_000, "c")],
-  "nandini-chaturvedi": [seedOrder("n1", "2025-01-20", 18_00_000, "b")],
-  "arjun-venkataraman": [seedOrder("v1", "2024-09-09", 55_00_000, "c"), seedOrder("v2", "2026-02-02", 12_00_000, "a")],
-  "ritika-bhattacharjee": [seedOrder("m1", "2025-04-14", 35_00_000, "b")],
-  "zoya-merchant": [seedOrder("k1", "2025-07-07", 90_00_000, "c"), seedOrder("k2", "2026-09-14", 15_00_000, "b")],
-  "parth-oberoi": [seedOrder("s1", "2026-08-25", 12_00_000, "c")],
-};
-
-const ordersKey = (id: string) => `core.clients.${id}.orders`;
-
-export function loadOrders(clientId: string): Order[] {
-  let placed: Order[] = [];
-  try {
-    const raw = localStorage.getItem(ordersKey(clientId));
-    const parsed: unknown = raw ? JSON.parse(raw) : [];
-    if (Array.isArray(parsed)) placed = parsed as Order[];
-  } catch {
-    placed = [];
-  }
-  return [...placed, ...(SEED_ORDERS[clientId] ?? [])].sort((a, b) => b.date.localeCompare(a.date));
+/** Loads (or refreshes) baskets, clients and orders from core. */
+export function loadBook(): Promise<void> {
+  loading ??= fetchBook().finally(() => {
+    loading = null;
+  });
+  return loading;
 }
 
-export function placeOrder(clientId: string, order: Order): void {
-  const placed = loadOrders(clientId).filter((o) => !o.seed);
-  try {
-    localStorage.setItem(ordersKey(clientId), JSON.stringify([order, ...placed]));
-  } catch {
-    // Private mode or blocked storage: the order is not kept.
-  }
+const NONE: Order[] = [];
+
+export const loadOrders = (clientId: string): Order[] => orders.get(clientId) ?? NONE;
+
+async function reloadOrders(clientId: string): Promise<void> {
+  writes += 1;
+  const next = (await fetchOrders(clientId)).map(toOrder);
+  orders = new Map(orders).set(clientId, next);
+  changed();
 }
 
-export function resetOrders(clientId: string): void {
-  try {
-    localStorage.removeItem(ordersKey(clientId));
-  } catch {
-    /* nothing to clear */
-  }
+const ordersPath = (clientId: string) => `/v1/clients/${encodeURIComponent(clientId)}/orders`;
+
+/** Records an order in core, dated today. Lines of ₹0 are left out. */
+export async function placeOrder(clientId: string, order: { kind: NonNullable<Order["kind"]>; lines: OrderLine[] }): Promise<void> {
+  const lines = order.lines
+    .map((l) => ({
+      sleeve: l.sleeve,
+      label: l.label,
+      scheme_code: l.schemeCode,
+      scheme_name: l.schemeName,
+      amount: Math.round(l.amount),
+    }))
+    .filter((l) => l.amount !== 0);
+  await coreFetch(ordersPath(clientId), {
+    method: "POST",
+    headers: { "Content-Type": "application/json", "Idempotency-Key": crypto.randomUUID() },
+    body: JSON.stringify({ kind: order.kind, lines }),
+  });
+  // The order is recorded; a failed refresh must not read as a failed order.
+  await reloadOrders(clientId).catch(() => undefined);
+}
+
+/** Withdraws the orders the signed-in user recorded for a client. */
+export async function resetOrders(clientId: string): Promise<void> {
+  await coreFetch(ordersPath(clientId), { method: "DELETE" });
+  await reloadOrders(clientId);
 }
 
 export interface Holding {

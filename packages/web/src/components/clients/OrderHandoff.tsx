@@ -5,8 +5,9 @@ import { formatRupees } from "../../lib/backtestFormat.js";
 
 // Sending an order out: the distributor picks the transaction platform and
 // how the client pays, the order goes to the platform, and the client gets
-// an approval link. The platform connection is not wired yet; the stages run
-// locally and the order is recorded in the client's activity.
+// an approval link. The platform connection is not wired yet: the platform and
+// approval stages are local, and only the record in the client's activity is
+// saved (to core).
 
 const PLATFORMS = [
   { id: "bse", name: "BSE StAR MF", note: "Most distributors' default" },
@@ -27,21 +28,30 @@ export function OrderHandoff({
   clientFirstName: string;
   amount: number;
   funds: number;
-  onPlaced: (platform: string) => void;
+  /** Records the order; rejects if it could not be saved. */
+  onPlaced: (platform: string) => Promise<void>;
   onClose: () => void;
 }) {
   const [platform, setPlatform] = useState<(typeof PLATFORMS)[number]["id"]>("bse");
   const [payment, setPayment] = useState<(typeof PAYMENTS)[number]>("UPI");
   const [stage, setStage] = useState<Stage>("choose");
   const [step, setStep] = useState(0);
+  const [error, setError] = useState<string | null>(null);
   const name = PLATFORMS.find((p) => p.id === platform)!.name;
   const steps = [`Order created on ${name}`, `Approval link sent to ${clientFirstName} by SMS and email`, `Recorded in ${clientFirstName}'s activity`];
 
   useEffect(() => {
     if (stage !== "sending") return;
-    if (step >= steps.length) {
-      setStage("sent");
-      onPlaced(name);
+    if (step >= steps.length) return;
+    // The last stage is the save itself.
+    if (step === steps.length - 1) {
+      onPlaced(name).then(
+        () => {
+          setStep(steps.length);
+          setStage("sent");
+        },
+        (e: unknown) => setError(e instanceof Error ? e.message : String(e)),
+      );
       return;
     }
     const t = setTimeout(() => setStep((s) => s + 1), 700);
@@ -132,6 +142,16 @@ export function OrderHandoff({
                 );
               })}
             </ol>
+            {error && (
+              <>
+                <p role="alert" className="mt-5 rounded-md bg-danger-50 px-4 py-3 text-[13px] text-danger-500">
+                  The order was not recorded: {error}
+                </p>
+                <div className="mt-5 flex justify-end">
+                  <SecondaryButton onClick={onClose}>Close</SecondaryButton>
+                </div>
+              </>
+            )}
             {stage === "sent" && (
               <>
                 <p className="mt-5 rounded-md bg-paper-2 px-4 py-3 text-[13px] text-ink-2">

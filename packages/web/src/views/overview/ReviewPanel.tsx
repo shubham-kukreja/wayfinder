@@ -9,12 +9,16 @@ export type Decision = "approved" | "rejected";
 export function ReviewPanel({
   findings,
   decisions,
+  needsNote,
   onDecide,
   onClose,
 }: {
   findings: Finding[];
   decisions: Record<number, Decision>;
-  onDecide: (id: number, d: Decision) => void;
+  /** A rejection must say why. */
+  needsNote: boolean;
+  /** Saves a decision; rejects if it could not be saved. */
+  onDecide: (id: number, d: Decision, note: string) => Promise<void>;
   onClose: () => void;
 }) {
   const left = findings.filter((f) => !decisions[f.id]).length;
@@ -39,7 +43,7 @@ export function ReviewPanel({
             <h2 id="review-title" className="text-[18px] font-semibold text-ink">
               Research findings to review
             </h2>
-            <p className="mt-1 text-[13px] text-muted">{left === 0 ? "All reviewed" : `${left} of ${findings.length} awaiting a decision`}</p>
+            <p className="mt-1 text-[13px] text-muted">{findings.length === 0 ? "Nothing waiting" : left === 0 ? "All reviewed" : `${left} of ${findings.length} awaiting a decision`}</p>
           </div>
           <button type="button" onClick={onClose} autoFocus className="rounded-sm px-2 py-1 text-[13px] text-muted hover:bg-paper-2 hover:text-ink">
             Close
@@ -47,7 +51,7 @@ export function ReviewPanel({
         </header>
         <ul className="min-h-0 flex-1 space-y-3 overflow-y-auto overscroll-contain p-4">
           {findings.map((f) => (
-            <FindingCard key={f.id} finding={f} decision={decisions[f.id] ?? null} onDecide={(d) => onDecide(f.id, d)} />
+            <FindingCard key={f.id} finding={f} decision={decisions[f.id] ?? null} needsNote={needsNote} onDecide={(d, note) => onDecide(f.id, d, note)} />
           ))}
         </ul>
       </aside>
@@ -55,16 +59,29 @@ export function ReviewPanel({
   );
 }
 
-function FindingCard({ finding: f, decision, onDecide }: { finding: Finding; decision: Decision | null; onDecide: (d: Decision) => void }) {
+function FindingCard({
+  finding: f,
+  decision,
+  needsNote,
+  onDecide,
+}: {
+  finding: Finding;
+  decision: Decision | null;
+  needsNote: boolean;
+  onDecide: (d: Decision, note: string) => Promise<void>;
+}) {
   const [saving, setSaving] = useState<Decision | null>(null);
+  const [rejecting, setRejecting] = useState(false);
+  const [note, setNote] = useState("");
+  const [error, setError] = useState<string | null>(null);
   const changed = f.previous != null && f.previous !== f.proposed;
 
   function decide(d: Decision) {
     setSaving(d);
-    setTimeout(() => {
-      setSaving(null);
-      onDecide(d);
-    }, 700);
+    setError(null);
+    onDecide(d, d === "rejected" ? note.trim() : "")
+      .catch((e: unknown) => setError(e instanceof Error ? e.message : String(e)))
+      .finally(() => setSaving(null));
   }
 
   return (
@@ -81,10 +98,12 @@ function FindingCard({ finding: f, decision, onDecide }: { finding: Finding; dec
         {f.previous == null ? " · new reading" : changed ? ` · was ${f.previous}` : " · unchanged"}
       </p>
       <p className="mt-2 text-[13px] leading-relaxed text-ink-2">{f.reasoning}</p>
-      <blockquote className="mt-3 border-l-2 border-line pl-3 text-[13px] italic text-ink-2">“{f.quote}”</blockquote>
-      <a href={f.url} target="_blank" rel="noreferrer" className="mt-1 inline-block pl-3 text-[12px] text-muted underline decoration-line underline-offset-4 hover:text-ink">
-        {f.source} ↗
-      </a>
+      {f.quote && <blockquote className="mt-3 border-l-2 border-line pl-3 text-[13px] italic text-ink-2">“{f.quote}”</blockquote>}
+      {f.url && (
+        <a href={f.url} target="_blank" rel="noreferrer" className="mt-1 inline-block pl-3 text-[12px] text-muted underline decoration-line underline-offset-4 hover:text-ink">
+          {f.source} ↗
+        </a>
+      )}
       <div className="mt-3 flex items-center gap-2">
         {decision ? (
           <span className={`rounded px-2 py-1 text-[12px] font-semibold ${decision === "approved" ? "bg-brand-50 text-brand-800" : "bg-danger-50 text-danger-500"}`}>
@@ -97,17 +116,46 @@ function FindingCard({ finding: f, decision, onDecide }: { finding: Finding; dec
             </span>
             {saving === "approved" ? "Updating the signal" : "Recording the rejection"}
           </span>
+        ) : rejecting ? (
+          <form
+            className="flex w-full flex-wrap items-center gap-2"
+            onSubmit={(e) => {
+              e.preventDefault();
+              if (note.trim()) decide("rejected");
+            }}
+          >
+            <input
+              autoFocus
+              value={note}
+              onChange={(e) => setNote(e.target.value)}
+              maxLength={2000}
+              aria-label={`Why reject ${f.label}`}
+              placeholder="Why reject it?"
+              className="h-8 min-w-0 flex-1 rounded-md border border-line bg-paper px-3 text-[13px] text-ink outline-none focus:border-ink"
+            />
+            <button type="submit" disabled={!note.trim()} className="h-8 rounded-md bg-ink px-3 text-[13px] font-semibold text-paper disabled:bg-line disabled:text-muted">
+              Reject
+            </button>
+            <button type="button" onClick={() => setRejecting(false)} className="h-8 px-2 text-[13px] text-muted hover:text-ink">
+              Cancel
+            </button>
+          </form>
         ) : (
           <>
             <button type="button" onClick={() => decide("approved")} className="h-8 rounded-md bg-ink px-3 text-[13px] font-semibold text-paper hover:bg-ink-2">
               Approve
             </button>
-            <button type="button" onClick={() => decide("rejected")} className="h-8 rounded-md border border-line px-3 text-[13px] font-semibold text-ink hover:border-ink">
+            <button type="button" onClick={() => (needsNote ? setRejecting(true) : decide("rejected"))} className="h-8 rounded-md border border-line px-3 text-[13px] font-semibold text-ink hover:border-ink">
               Reject
             </button>
           </>
         )}
       </div>
+      {error && (
+        <p role="alert" className="mt-2 text-[12px] text-danger-500">
+          Not saved: {error}
+        </p>
+      )}
     </li>
   );
 }

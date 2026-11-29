@@ -222,11 +222,8 @@ export function InvestView() {
   const scoreFor = (sleeve: string, code: string): FundScore | null =>
     plan.rankingFor(sleeve)?.funds.find((f) => f.scheme_code === code) ?? null;
 
-  function confirm() {
-    placeOrder(client!.id, {
-      id: `ord-${Date.now()}`,
-      date: new Date().toISOString().slice(0, 10),
-      amount: total,
+  async function confirm() {
+    await placeOrder(client!.id, {
       kind: "invest",
       lines: buys
         .filter((b) => b.slot.fund)
@@ -669,8 +666,8 @@ export function InvestView() {
           clientFirstName={first}
           amount={total}
           funds={buys.length}
-          onPlaced={(p) => {
-            confirm();
+          onPlaced={async (p) => {
+            await confirm();
             setPlatform(p);
           }}
           onClose={() => {

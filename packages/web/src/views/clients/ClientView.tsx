@@ -61,9 +61,9 @@ export function ClientView() {
   const basket = basketById(client?.basket);
   const [tab, setTab] = useState<Tab>("overview");
   const [period, setPeriod] = useState<Period>("1Y");
-  const [version, setVersion] = useState(0);
+  const [undoError, setUndoError] = useState<string | null>(null);
   const one = useMemo(() => (client ? [client] : []), [client]);
-  const book = useBook(one, toRange(period), version);
+  const book = useBook(one, toRange(period));
   const { allocation } = useCoreAllocation();
   const me = book.clients[0];
   const demoOn = useDemo();
@@ -392,7 +392,6 @@ export function ClientView() {
           orders={me?.orders ?? []}
           navs={book.navs}
           asOf={book.asOf}
-          onPlaced={() => setVersion((v) => v + 1)}
         />
       )}
 
@@ -513,13 +512,14 @@ export function ClientView() {
               <button
                 type="button"
                 onClick={() => {
-                  resetOrders(client.id);
-                  setVersion((v) => v + 1);
+                  setUndoError(null);
+                  resetOrders(client.id).catch((e: unknown) => setUndoError(e instanceof Error ? e.message : String(e)));
                 }}
                 className="text-[13px] text-muted transition-colors duration-150 ease-out hover:text-ink"
               >
-                Undo orders placed here
+                Undo your orders
               </button>
+              {undoError && <p role="alert" className="mt-1 text-[13px] text-danger-500">{undoError}</p>}
             </div>
           )}
         </section>

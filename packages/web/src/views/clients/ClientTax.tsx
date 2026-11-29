@@ -111,16 +111,16 @@ export function ClientHarvest({
   orders,
   navs,
   asOf,
-  onPlaced,
 }: {
   clientId: string;
   orders: Order[];
   navs: NavMap | null;
   asOf: string | null;
-  onPlaced: () => void;
 }) {
   const tax = useTax(orders, navs, asOf);
   const [placed, setPlaced] = useState<number | null>(null);
+  const [saving, setSaving] = useState(false);
+  const [error, setError] = useState<string | null>(null);
   if (!tax) return <p className="mt-6 text-[13px] text-muted">Loading lots</p>;
   const fy = fyStart(tax.asOf);
   const used = tax.realised.filter((r) => r.sold >= fy && r.cls === "equity" && r.longTerm).reduce((s, r) => s + r.gain, 0);
@@ -128,20 +128,23 @@ export function ClientHarvest({
   const losses = harvestLosses(tax.open);
   const saved = gains.gain * EQUITY_LTCG_RATE;
 
-  function place() {
-    const today = new Date().toISOString().slice(0, 10);
-    placeOrder(clientId, {
-      id: `hv-${Date.now()}`,
-      date: today,
-      amount: 0,
-      kind: "harvest",
-      lines: gains.lines.flatMap((h) => [
-        { sleeve: h.sleeve, label: h.label, schemeCode: h.schemeCode, schemeName: h.schemeName, amount: -h.amount },
-        { sleeve: h.sleeve, label: h.label, schemeCode: h.schemeCode, schemeName: h.schemeName, amount: h.amount },
-      ]),
-    });
-    setPlaced(gains.gain);
-    onPlaced();
+  async function place() {
+    setSaving(true);
+    setError(null);
+    try {
+      await placeOrder(clientId, {
+        kind: "harvest",
+        lines: gains.lines.flatMap((h) => [
+          { sleeve: h.sleeve, label: h.label, schemeCode: h.schemeCode, schemeName: h.schemeName, amount: -h.amount },
+          { sleeve: h.sleeve, label: h.label, schemeCode: h.schemeCode, schemeName: h.schemeName, amount: h.amount },
+        ]),
+      });
+      setPlaced(gains.gain);
+    } catch (e) {
+      setError(e instanceof Error ? e.message : String(e));
+    } finally {
+      setSaving(false);
+    }
   }
 
   return (
@@ -182,7 +185,10 @@ export function ClientHarvest({
               ))}
             </ul>
             <div className="flex justify-end border-t border-line px-5 py-4">
-              <PrimaryButton onClick={place}>Book {formatRupees(Math.round(gains.gain))} of gains</PrimaryButton>
+              {error && <p role="alert" className="mr-auto self-center text-[13px] text-danger-500">{error}</p>}
+              <PrimaryButton onClick={place} disabled={saving}>
+                {saving ? "Recording" : `Book ${formatRupees(Math.round(gains.gain))} of gains`}
+              </PrimaryButton>
             </div>
           </>
         )}

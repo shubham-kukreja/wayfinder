@@ -1,5 +1,5 @@
 import { useSyncExternalStore } from "react";
-import { CLIENTS, resetOrders } from "../lib/clients.js";
+import { CLIENTS, loadBook, resetOrders } from "../lib/clients.js";
 
 // Demo mode for the investor video. `?demo=1` turns it on (kept in this
 // browser), `?demo=0` turns it off. Every demo-only behaviour checks
@@ -67,10 +67,12 @@ export const demo = {
   decide: (id: number, d: DemoDecision) => set({ decisions: { ...state.decisions, [id]: d } }),
   publish: () => set({ published: true }),
   prepare: () => set({ prepared: true }),
-  /** Back to the start of the video: no decisions, v13 published, no orders placed. */
+  /** Back to the start of the video: no decisions, v13 published, none of your orders. */
   reset: () => {
-    CLIENTS.forEach((c) => resetOrders(c.id));
     set({ ...INITIAL });
+    loadBook()
+      .then(() => Promise.all(CLIENTS.map((c) => resetOrders(c.id))))
+      .catch((e: unknown) => console.error("demo reset: orders were not withdrawn", e));
   },
 };
 

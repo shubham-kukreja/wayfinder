@@ -27,6 +27,7 @@ import { DraftStatusBanner } from "./components/DraftStatusBanner.js";
 import { DemoChrome } from "./demo/ui.js";
 import { DemoPrefetch, EndCard, ImpactView } from "./demo/DemoScreens.js";
 import { useDemo } from "./demo/demoStore.js";
+import { BookGate } from "./components/BookGate.js";
 
 // Every screen reads core-jobs-service (/v1); the legacy server is retired.
 export default function App() {
@@ -59,19 +60,23 @@ export default function App() {
         <CoreSessionGate>{(user) => (
           <>
             {pathname.startsWith("/model/") && <DraftStatusBanner />}
-            {demoOn && <DemoPrefetch />}
+            {demoOn && (
+              <BookGate quiet>
+                <DemoPrefetch />
+              </BookGate>
+            )}
             <Routes>
               <Route path="/" element={<Navigate to="/clients" replace />} />
               <Route path="/allocation" element={<AllocationView />} />
-              <Route path="/overview" element={<OverviewView />} />
+              <Route path="/overview" element={<BookGate><OverviewView /></BookGate>} />
               <Route path="/funds" element={<FundRankingsView />} />
               <Route path="/funds/:code" element={<FundView />} />
-              <Route path="/clients" element={<ClientsView name={user.name ?? user.email.split("@")[0] ?? user.email} />} />
-              <Route path="/clients/:id" element={<ClientView />} />
-              <Route path="/clients/:id/invest" element={<InvestView />} />
-              <Route path="/clients/:id/rebalance" element={<RebalanceView />} />
-              <Route path="/baskets" element={<BasketsView />} />
-              <Route path="/baskets/:id" element={<BasketView />} />
+              <Route path="/clients" element={<BookGate><ClientsView name={user.name ?? user.email.split("@")[0] ?? user.email} /></BookGate>} />
+              <Route path="/clients/:id" element={<BookGate><ClientView /></BookGate>} />
+              <Route path="/clients/:id/invest" element={<BookGate><InvestView /></BookGate>} />
+              <Route path="/clients/:id/rebalance" element={<BookGate><RebalanceView /></BookGate>} />
+              <Route path="/baskets" element={<BookGate><BasketsView /></BookGate>} />
+              <Route path="/baskets/:id" element={<BookGate><BasketView /></BookGate>} />
               <Route path="/model" element={<Navigate to="/model/signals" replace />} />
               <Route path="/model/signals" element={<DriversView />} />
               <Route path="/model/datapoints" element={<DataPointControlCenterView />} />
@@ -84,7 +89,7 @@ export default function App() {
               <Route path="/reviews/decide" element={<HistoryView section="decide" />} />
               <Route path="/reviews/history" element={<HistoryView section="history" />} />
               <Route path="/reviews/cadence" element={<HistoryView section="cadence" />} />
-              <Route path="/reviews/impact" element={demoOn ? <ImpactView /> : <Navigate to="/reviews/decide" replace />} />
+              <Route path="/reviews/impact" element={demoOn ? <BookGate><ImpactView /></BookGate> : <Navigate to="/reviews/decide" replace />} />
               <Route path="/notes" element={<NotesView />} />
               <Route path="/notes/:id" element={<NoteEditorView />} />
               <Route path="/backtest" element={<Navigate to="/backtest/runs" replace />} />

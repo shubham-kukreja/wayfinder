@@ -49,6 +49,11 @@ export function RebalanceView() {
   const book = useBook(one, "MAX");
   const plan = useInvestmentPlan(1_00_000); // for each sleeve's top-ranked fund
   const [done, setDone] = useState(false);
+  const [saving, setSaving] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  // What was confirmed: recording the order changes the holdings, and with
+  // them the live trades.
+  const [confirmed, setConfirmed] = useState({ moved: 0, trades: 0 });
   const [preparing, setPreparing] = useState(true);
 
   // Demo: once model v14 is published, drifted clients rebalance from their
@@ -159,15 +164,19 @@ export function RebalanceView() {
   const totalDrift = rows.reduce((s, r) => s + Math.abs(r.drift), 0) / 2;
   const loading = book.loading || plan.loading;
 
-  function confirm() {
-    placeOrder(client!.id, {
-      id: `reb-${Date.now()}`,
-      date: new Date().toISOString().slice(0, 10),
-      amount: 0,
-      kind: "rebalance",
-      lines: trades,
-    });
-    setDone(true);
+  async function confirm() {
+    const snapshot = { moved, trades: trades.length };
+    setSaving(true);
+    setError(null);
+    try {
+      await placeOrder(client!.id, { kind: "rebalance", lines: trades });
+      setConfirmed(snapshot);
+      setDone(true);
+    } catch (e) {
+      setError(e instanceof Error ? e.message : String(e));
+    } finally {
+      setSaving(false);
+    }
   }
 
   return (
@@ -193,10 +202,10 @@ export function RebalanceView() {
       {done ? (
         <section className="mt-8 rounded-xl border border-line bg-paper px-6 py-12 text-center">
           <h2 className="text-[22px] font-semibold tabular-nums text-ink">
-            {formatRupees(moved)} moved for {first}
+            {formatRupees(confirmed.moved)} moved for {first}
           </h2>
           <p className="mt-2 text-[13px] text-muted">
-            {trades.length} trades, now in {first}'s holdings and activity
+            {confirmed.trades} trades, now in {first}'s holdings and activity
           </p>
           <div className="mt-6 flex justify-center">
             <PrimaryButton onClick={() => navigate(`/clients/${client.id}`)}>
@@ -280,8 +289,9 @@ export function RebalanceView() {
             <SecondaryButton onClick={() => navigate(`/clients/${client.id}`)}>
               Cancel
             </SecondaryButton>
+            {error && <p role="alert" className="ml-auto text-[13px] text-danger-500">{error}</p>}
             <PrimaryButton
-              disabled={preparing || loading || trades.length === 0}
+              disabled={saving || preparing || loading || trades.length === 0}
               onClick={confirm}
             >
               {trades.length === 0 && !loading
