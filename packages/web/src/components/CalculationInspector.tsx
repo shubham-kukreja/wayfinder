@@ -5,6 +5,7 @@ import { DistributionStrip } from "./DistributionStrip.js";
 import { segmentSwatchStyle } from "./AllocationBar.js";
 import { ScoreFormulaTrace, hasScoreFormulaTrace } from "./ScoreFormulaTraces.js";
 import { formatPct, formatScore, formatSignedPct } from "../lib/format.js";
+import { portfolioNeutral } from "../lib/neutral.js";
 
 const SIGNAL_LABELS: Record<string, string> = {
   valuation: "Valuation",
@@ -234,6 +235,10 @@ export function CalculationInspector({
   const rollup = allocation.rollup.find((r) => r.id === selectedId || r.id === nodeId);
   const title = node ? NODE_LABELS[nodeId as keyof typeof NODE_LABELS] ?? nodeId : rollup?.label ?? selectedId;
   const finalWeight = node ? portfolioWeightForNode(allocation, nodeId) : rollup?.portfolioWeight ?? null;
+  // Beside the portfolio weight, so compared at portfolio level; the pipeline
+  // below stays within the group.
+  const neutralWeight = node ? portfolioNeutral(allocation, nodeId) : null;
+  const vsNeutral = neutralWeight !== null && finalWeight !== null ? finalWeight - neutralWeight : (node?.vsNeutralFinal ?? 0);
   const focusedContribution = selectedSignal && node ? node.contributions.find((row) => row.signalId === selectedSignal) : null;
 
   const focusedScoreState = selectedSignal ? snapshot.scores[selectedId] : undefined;
@@ -309,9 +314,9 @@ export function CalculationInspector({
                   {finalWeight !== null ? formatPct(finalWeight, 1) : "—"}
                 </p>
                 <p className="mt-2.5 text-[13px] tabular-nums text-muted">
-                  Neutral {formatPct(node.neutral, 1)}
-                  <span className={`ml-2 font-semibold ${node.vsNeutralFinal >= 0 ? "text-brand-800" : "text-danger-500"}`}>
-                    {formatSignedPct(node.vsNeutralFinal, 2)}
+                  Neutral {formatPct(neutralWeight ?? node.neutral, 1)}
+                  <span className={`ml-2 font-semibold ${vsNeutral >= 0 ? "text-brand-800" : "text-danger-500"}`}>
+                    {formatSignedPct(vsNeutral, 2)}
                   </span>
                 </p>
                 {(node.vetoActive || capped) && (

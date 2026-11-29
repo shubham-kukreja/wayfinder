@@ -26,6 +26,7 @@ import {
 } from "../../hooks/useInvestmentPlan.js";
 import { formatRupees, formatRupeesCompact } from "../../lib/backtestFormat.js";
 import { basketById } from "../../lib/baskets.js";
+import { sleeveVsNeutral } from "../../lib/neutral.js";
 import {
   assetClassOf,
   clientById,
@@ -435,11 +436,7 @@ export function InvestView() {
               lines={plan.lines}
               title={`${formatRupeesCompact(total).replace(/\.0(?=(L|Cr)$)/, "")} across ${buys.length} funds`}
               total={formatRupeesCompact(total).replace(/\.0(?=(L|Cr)$)/, "")}
-              deltaFor={(sleeve) => {
-                const g = plan.allocation!.groups;
-                const node = g.equity.nodes[sleeve] ?? g.debt.nodes[sleeve] ?? g.metals.nodes[sleeve];
-                return node ? node.vsNeutralFinal : null;
-              }}
+              deltaFor={(sleeve) => sleeveVsNeutral(plan.allocation!, sleeve)}
               scoreFor={scoreFor}
               onChange={(sleeve, slot) => setChoosing({ sleeve, slot })}
               adjust={adjust}

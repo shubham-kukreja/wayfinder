@@ -3,6 +3,7 @@ import type { Allocation } from "@wayfinder/engine";
 import { segmentSwatchStyle } from "./AllocationBar.js";
 import { TabRow } from "./ui/TabRow.js";
 import { formatPct, formatSignedPct } from "../lib/format.js";
+import { sleeveVsNeutral } from "../lib/neutral.js";
 
 // The "Sleeve allocation" widget: filter tabs over one two-line row per
 // sleeve, in the model's order — swatch, name and status on the first line;
@@ -107,7 +108,7 @@ export function SleeveAllocation({
         {rows.map((row) => {
           const node = allocation.groups.equity.nodes[row.id] ?? allocation.groups.debt.nodes[row.id] ?? allocation.groups.metals.nodes[row.id];
           const isVetoed = !!node?.vetoActive;
-          const delta = node ? node.vsNeutralFinal : null;
+          const delta = sleeveVsNeutral(allocation, row.id);
           const capped = node ? Math.abs(node.rawTilt - node.tilt) > 0.0005 : false;
           const head = (
             <>

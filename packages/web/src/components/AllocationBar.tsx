@@ -3,6 +3,7 @@ import { motion, useReducedMotion, type Transition } from "framer-motion";
 import type { Allocation, TiltGroupId } from "@wayfinder/engine";
 import { GROUP_LABELS, NODE_LABELS, TILT_GROUP_NODES } from "@wayfinder/engine";
 import { formatPct, formatSignedPct } from "../lib/format.js";
+import { sleeveVsNeutral } from "../lib/neutral.js";
 
 // §12.2: stacked proportional bar, not sunburst/donut — angular comparison
 // at 2.5% vs 2.4% is unreadable and precision matters more than novelty
@@ -150,7 +151,7 @@ function segmentsForDepth(allocation: Allocation, depth: AllocationDepth): Alloc
       weight: r.portfolioWeight,
       color: colorById[r.id] ?? (isSleeve ? SLEEVE_FALLBACK_COLOR : FALLBACK_COLOR),
       parent,
-      neutralDelta: node ? node.vsNeutralFinal : null,
+      neutralDelta: sleeveVsNeutral(allocation, r.id),
       vetoActive: !!node?.vetoActive,
       isSleeve,
     };
