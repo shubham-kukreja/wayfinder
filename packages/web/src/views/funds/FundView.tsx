@@ -1,21 +1,22 @@
 import { useEffect, useMemo, useState } from "react";
-import { Link, useParams } from "react-router-dom";
+import { useParams } from "react-router-dom";
 import { AumChart } from "../../components/clients/AumChart.js";
-import { Breadcrumb } from "../../components/clients/ui.js";
+import { Breadcrumb, PrimaryButton, SecondaryButton } from "../../components/clients/ui.js";
 import { Pill } from "../../components/ui/Pill.js";
 import { TabRow } from "../../components/ui/TabRow.js";
 import { useNavs } from "../../hooks/useNavs.js";
 import { inRange, type Point, type Range } from "../../lib/aum.js";
 import { fundScoresApi, type FundProfile } from "../../lib/coreApi.js";
-import { researchFor, type FundResearch, type ResearchInsight } from "../../lib/fundResearch.js";
-import { finalScore } from "../../lib/fundScore.js";
+import { basketById, basketLabel } from "../../lib/baskets.js";
+import { AREA_LABEL, decideResearch, useCanReview, type FundResearch, type Insight as ResearchInsight, type Report } from "../../lib/fundResearch.js";
 import { ScoreBuildUp } from "./ScoreBuildUp.js";
 import { formatSignedPct } from "../../lib/format.js";
 import { FILTER_LABEL, STATUS_LABEL, STATUS_TONE, formatAum, formatDate, formatMetric, formatPct, heatClass, metricLabel } from "./fundFormat.js";
 
 // One fund in full: research commentary, returns against the benchmark, the
-// score and how it is built, risk, and the people running it. Figures come
-// from core (GET /v1/funds/{code}); the commentary is static (lib/fundResearch).
+// score and how it is built, risk, and the people running it. All from core
+// (GET /v1/funds/{code}). A report awaiting review can be read here and
+// approved or rejected; only an approved one counts toward the score.
 
 type Tab = "overview" | "scores" | "research";
 const NAV_RANGES: Range[] = ["1M", "6M", "YTD", "1Y", "5Y"];
@@ -32,20 +33,24 @@ export function FundView() {
   const [profile, setProfile] = useState<FundProfile | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [tab, setTab] = useState<Tab>("overview");
-  const research = researchFor(code);
+  const canReview = useCanReview();
+  // Bumped after a decision, to read the fund again.
+  const [decided, setDecided] = useState(0);
+  const [showPending, setShowPending] = useState(false);
 
   useEffect(() => {
     const ac = new AbortController();
-    setProfile(null);
     setError(null);
     fundScoresApi
       .profile(code, ac.signal)
       .then(setProfile)
       .catch((e: unknown) => !ac.signal.aborted && setError(e instanceof Error ? e.message : String(e)));
     return () => ac.abort();
-  }, [code]);
+  }, [code, decided]);
+  useEffect(() => setShowPending(false), [code, decided]);
 
-  if (error || !profile) {
+  // A previous fund's profile is not shown under this one's address.
+  if (error || !profile || profile.score.scheme_code !== code) {
     return (
       <div className="mx-auto w-full max-w-[1440px] px-8 py-8">
         <Breadcrumb items={[{ label: "Fund Rankings", to: "/funds" }, { label: "Fund" }]} />
@@ -54,7 +59,14 @@ export function FundView() {
     );
   }
   const { score, category, details } = profile;
-  const built = finalScore(score.scheme_code, score.composite);
+  const { research: approved, pending_research: pending, final_score: final } = profile;
+  const built =
+    final && final.qual != null && approved?.report
+      ? { quant: final.quant, qual: final.qual, final: final.final, quantWeight: final.quant_weight, ratings: approved.report.ratings, asOf: approved.created_at.slice(0, 10) }
+      : null;
+  // The report on screen: the approved one, unless the new one was asked for
+  // or there is nothing else.
+  const research = showPending || !approved ? (pending ?? approved) : approved;
   const tabs: Array<{ id: Tab; label: string }> = [
     { id: "overview", label: "Overview" },
     { id: "scores", label: "Scores" },
@@ -69,7 +81,6 @@ export function FundView() {
           <div className="flex flex-wrap items-center gap-2">
             <span className="inline-block rounded-md bg-lilac px-2 py-0.5 text-[12px] font-semibold text-ink">{category.name}</span>
             <Pill tone={STATUS_TONE[score.status]}>{STATUS_LABEL[score.status]}</Pill>
-            {research && <Pill tone={research.tag === "Regulatory flag" ? "danger" : "neutral"}>{research.tag}</Pill>}
           </div>
           <h1 className="mt-2 font-display text-[28px] leading-tight text-ink">{score.name}</h1>
           <p className="mt-1 text-[13px] text-muted">
@@ -86,6 +97,18 @@ export function FundView() {
           />
         </dl>
       </header>
+
+      {pending && (
+        <ReviewBar
+          key={pending.id}
+          pending={pending}
+          hasApproved={!!approved}
+          showing={research === pending}
+          onShow={setShowPending}
+          canReview={canReview}
+          onDecided={() => setDecided((n) => n + 1)}
+        />
+      )}
 
       <div className="mt-6 border-b border-line">
         <TabRow options={tabs} value={tab} onChange={setTab} className="border-b-0" />
@@ -115,6 +138,89 @@ function Head({ label, value, note }: { label: string; value: string; note?: str
   );
 }
 
+/** Approve or reject a report that is awaiting review. */
+function ReviewBar({
+  pending,
+  hasApproved,
+  showing,
+  onShow,
+  canReview,
+  onDecided,
+}: {
+  pending: FundResearch;
+  hasApproved: boolean;
+  showing: boolean;
+  onShow: (v: boolean) => void;
+  canReview: boolean;
+  onDecided: () => void;
+}) {
+  const [note, setNote] = useState("");
+  const [saving, setSaving] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const rated = pending.report?.ratings.filter((r) => r.score != null) ?? [];
+
+  async function decide(approve: boolean) {
+    setSaving(true);
+    setError(null);
+    try {
+      await decideResearch(pending.id, approve, note.trim());
+      onDecided();
+    } catch (e) {
+      setError(e instanceof Error ? e.message : String(e));
+      setSaving(false);
+    }
+  }
+
+  return (
+    <section className="mt-5 rounded-xl border border-line bg-paper-2 px-5 py-4" aria-label="Research awaiting review">
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <div>
+          <h2 className="text-[15px] font-semibold text-ink">New research from {formatDate(pending.created_at.slice(0, 10))} is awaiting review</h2>
+          <p className="mt-0.5 text-[13px] text-muted">
+            {rated.length} of {pending.report?.ratings.length ?? 4} areas rated. It does not count toward the score until approved.
+            {showing ? " Shown below." : ""}
+          </p>
+        </div>
+        {hasApproved && <SecondaryButton onClick={() => onShow(!showing)}>{showing ? "Show approved research" : "Read the new report"}</SecondaryButton>}
+      </div>
+      {showing && (
+        <ul className="mt-3 grid gap-x-8 gap-y-1 text-[13px] text-ink-2 sm:grid-cols-2">
+          {pending.report?.ratings.map((r) => (
+            <li key={r.area}>
+              <span className="font-semibold text-ink">
+                {AREA_LABEL[r.area]} {r.score == null ? "–" : Math.round(r.score)}:
+              </span>{" "}
+              {r.reason}
+            </li>
+          ))}
+        </ul>
+      )}
+      {canReview && showing && (
+        <div className="mt-3 flex flex-wrap items-center gap-2">
+          <input
+            value={note}
+            onChange={(e) => setNote(e.target.value)}
+            placeholder="Note (needed to reject)"
+            aria-label="Review note"
+            className="h-9 min-w-[240px] flex-1 rounded-sm border border-line bg-paper px-3 text-[13px] text-ink placeholder:text-muted focus:border-ink focus:outline-none"
+          />
+          <SecondaryButton disabled={saving || !note.trim()} onClick={() => decide(false)}>
+            Reject
+          </SecondaryButton>
+          <PrimaryButton disabled={saving} onClick={() => decide(true)}>
+            {saving ? "Saving…" : "Approve"}
+          </PrimaryButton>
+        </div>
+      )}
+      {error && (
+        <p role="alert" className="mt-2 text-[13px] text-danger-500">
+          {error}
+        </p>
+      )}
+    </section>
+  );
+}
+
 function Overview({ profile, research, code }: { profile: FundProfile; research: FundResearch | null; code: string }) {
   const { score, details } = profile;
   const [range, setRange] = useState<Range>("1Y");
@@ -132,7 +238,7 @@ function Overview({ profile, research, code }: { profile: FundProfile; research:
   return (
     <>
 
-      <div className={`mt-6 grid grid-cols-1 items-start gap-6 ${research ? "lg:grid-cols-[minmax(0,1.2fr)_minmax(0,1fr)]" : ""}`}>
+      <div className={`mt-6 grid grid-cols-1 items-start gap-6 ${research?.report ? "lg:grid-cols-[minmax(0,1.2fr)_minmax(0,1fr)]" : ""}`}>
         <div className="min-w-0 space-y-6">
         <section className="overflow-hidden rounded-xl border border-line bg-paper">
           <div className="flex items-baseline justify-between px-5 pb-3 pt-4">
@@ -182,7 +288,7 @@ function Overview({ profile, research, code }: { profile: FundProfile; research:
         </p>
       </section>
         </div>
-        {research && <Commentary research={research} />}
+        {research?.report && <Commentary report={research.report} written={research.created_at} />}
       </div>
     </>
   );
@@ -196,49 +302,37 @@ const TONE = {
 
 const SOURCE_LINK = "underline decoration-line underline-offset-4 transition-colors duration-150 ease-out hover:text-ink";
 
-/**
- * One insight. The whole card opens its first source in a new tab (the title
- * link is stretched over it); further sources are their own links on top.
- */
-function Insight({ item }: { item: ResearchInsight }) {
+/** A source's site name, for its link. */
+const siteOf = (url: string) => {
+  try {
+    return new URL(url).hostname.replace(/^www\./, "");
+  } catch {
+    return url;
+  }
+};
+
+/** One insight. The whole card opens its source in a new tab. */
+function InsightCard({ item }: { item: ResearchInsight }) {
   const t = TONE[item.tone];
-  const [main, ...more] = item.sources;
   return (
     <li className={`relative border-l-2 px-4 py-3 transition-colors duration-150 ease-out focus-within:ring-2 focus-within:ring-ink ${t.box}`}>
-      <p className="pl-[18px] text-[11px] text-muted">{item.topic}</p>
+      <p className="pl-[18px] text-[11px] capitalize text-muted">{item.topic}</p>
       <h3 className="flex gap-2 text-[13px] font-semibold text-ink">
         {/* A sign as well as the colour, so the tone does not rest on colour alone. */}
         <span className={`w-2.5 shrink-0 ${t.mark}`} aria-hidden="true">
           {t.sign}
         </span>
-        {main ? (
-          <a href={main.url} target="_blank" rel="noreferrer" className="outline-none after:absolute after:inset-0 after:content-['']">
-            <span className="sr-only">{t.word}: </span>
-            {item.title}
-            <span aria-hidden="true" className="ml-1 font-normal text-muted">
-              ↗
-            </span>
-          </a>
-        ) : (
-          <span>{item.title}</span>
-        )}
+        <a href={item.url} target="_blank" rel="noreferrer" className="outline-none after:absolute after:inset-0 after:content-['']">
+          <span className="sr-only">{t.word}: </span>
+          {item.title}
+          <span aria-hidden="true" className="ml-1 font-normal text-muted">
+            ↗
+          </span>
+        </a>
       </h3>
       <p className="mt-1 pl-[18px] text-[13px] leading-relaxed text-ink-2">{item.body}</p>
-      <p className="mt-2 pl-[18px] text-[12px] text-muted">
-        {item.computed && "Our figure, from NAVs · compare: "}
-        {[main, ...more].map(
-          (src, i) =>
-            src && (
-              <span key={src.url}>
-                {i > 0 && " · "}
-                <a href={src.url} target="_blank" rel="noreferrer" className={`relative z-10 ${SOURCE_LINK}`}>
-                  {src.label}
-                </a>
-                {!src.checked && " (not opened: seen in search results only)"}
-              </span>
-            ),
-        )}
-      </p>
+      <p className="mt-2 pl-[18px] text-[12px] italic text-muted">“{item.quote}”</p>
+      <p className="mt-1 pl-[18px] text-[12px] text-muted">{siteOf(item.url)}</p>
     </li>
   );
 }
@@ -255,19 +349,18 @@ function interleave(list: ResearchInsight[]): ResearchInsight[] {
 }
 
 /** Insights filtered by tone and topic. */
-function useFiltered(research: FundResearch) {
+function useFiltered(report: Report) {
   const [tone, setTone] = useState<(typeof TONES)[number]>("all");
   const [topic, setTopic] = useState<string>("All topics");
-  const topics = ["All topics", ...new Set(research.insights.map((i) => i.topic))];
-  const matching = research.insights.filter((i) => (tone === "all" || i.tone === tone) && (topic === "All topics" || i.topic === topic));
-  // Pinned insights lead; the rest alternate for and against when unfiltered by tone.
-  const rest = matching.filter((i) => !i.pinned);
-  const items = [...matching.filter((i) => i.pinned), ...(tone === "all" ? interleave(rest) : rest)];
+  const topics = ["All topics", ...new Set(report.insights.map((i) => i.topic))];
+  const matching = report.insights.filter((i) => (tone === "all" || i.tone === tone) && (topic === "All topics" || i.topic === topic));
+  // For and against alternate when unfiltered by tone.
+  const items = tone === "all" ? interleave(matching) : matching;
   const filters = (
     <>
       <TabRow
         className="mt-3"
-        options={TONES.map((t) => ({ id: t, label: `${TONE_LABEL[t]} ${research.insights.filter((i) => t === "all" || i.tone === t).length}` }))}
+        options={TONES.map((t) => ({ id: t, label: `${TONE_LABEL[t]} ${report.insights.filter((i) => t === "all" || i.tone === t).length}` }))}
         value={tone}
         onChange={setTone}
       />
@@ -278,7 +371,7 @@ function useFiltered(research: FundResearch) {
             type="button"
             onClick={() => setTopic(t)}
             aria-pressed={t === topic}
-            className={`h-7 rounded-md px-2 text-[12px] font-semibold transition-colors duration-150 ease-out ${t === topic ? "bg-ink text-paper" : "text-muted hover:text-ink"}`}
+            className={`h-7 rounded-md px-2 text-[12px] font-semibold capitalize transition-colors duration-150 ease-out ${t === topic ? "bg-ink text-paper" : "text-muted hover:text-ink"}`}
           >
             {t}
           </button>
@@ -289,24 +382,24 @@ function useFiltered(research: FundResearch) {
   return { items, filters, key: `${tone}:${topic}` };
 }
 
-function Commentary({ research }: { research: FundResearch }) {
-  const { items, filters, key } = useFiltered(research);
+function Commentary({ report, written }: { report: Report; written: string }) {
+  const { items, filters, key } = useFiltered(report);
   return (
     <section className="flex h-[794px] flex-col rounded-xl border border-line bg-paper">
       <div className="px-5 pb-3 pt-4">
         <h2 className="text-[15px] font-semibold text-ink">Insights</h2>
-        <p className="mt-1 text-[13px] leading-relaxed text-ink-2">{research.summary}</p>
+        <p className="mt-1 text-[13px] leading-relaxed text-ink-2">{report.summary}</p>
         {filters}
       </div>
       {/* Keyed by the filter, so a new filter starts at the top. */}
       <ul key={key} className="min-h-0 flex-1 space-y-2 overflow-y-auto overscroll-contain border-t border-line p-3" tabIndex={0} aria-label="Insights">
         {items.map((i) => (
-          <Insight key={i.title} item={i} />
+          <InsightCard key={i.title} item={i} />
         ))}
         {items.length === 0 && <li className="px-2 py-3 text-[13px] text-muted">Nothing here for this filter</li>}
       </ul>
       <p className="border-t border-line px-5 py-3 text-[12px] text-muted">
-        {items.length} of {research.insights.length} · written {formatDate(research.asOf)} · click a card to open its source
+        {items.length} of {report.insights.length} · AI research, {formatDate(written.slice(0, 10))} · click a card to open its source
       </p>
     </section>
   );
@@ -430,35 +523,60 @@ function Scores({ profile }: { profile: FundProfile }) {
 }
 
 function Research({ research }: { research: FundResearch | null }) {
-  if (!research) {
-    return (
-      <p className="mt-6 text-[13px] text-muted">
-        No insights for this fund yet. They are written for a few funds only; see <Link to="/funds/140228" className="underline">Edelweiss Mid Cap</Link> for an example.
-      </p>
-    );
+  if (!research?.report) {
+    return <p className="mt-6 text-[13px] text-muted">No research on this fund. Each week it covers the top funds in large cap, mid cap, small cap and international.</p>;
   }
-  return <ResearchArticle research={research} />;
+  return <ResearchArticle key={research.id} report={research.report} research={research} />;
 }
 
-function ResearchArticle({ research }: { research: FundResearch }) {
-  const { items, filters } = useFiltered(research);
+function ResearchArticle({ report, research }: { report: Report; research: FundResearch }) {
+  const { items, filters } = useFiltered(report);
+  const suits = report.suited_to.map((k) => {
+    const b = basketById(k);
+    return b ? basketLabel(b) : k.replace(/^a/, "A");
+  });
+  const points = (title: string, list: string[]) =>
+    list.length > 0 && (
+      <>
+        <h3 className="mt-6 text-[14px] font-semibold text-ink">{title}</h3>
+        <ul className="mt-2 list-disc space-y-1 pl-5 text-[13px] text-ink-2">
+          {list.map((w) => (
+            <li key={w}>{w}</li>
+          ))}
+        </ul>
+      </>
+    );
   return (
     <article className="mt-6 max-w-3xl">
       <h2 className="text-lg font-semibold text-ink">Insights</h2>
-      <p className="mt-2 text-[14px] leading-relaxed text-ink-2">{research.summary}</p>
+      <p className="mt-2 text-[14px] leading-relaxed text-ink-2">{report.summary}</p>
+      <dl className="mt-4 space-y-2 text-[13px] text-ink-2">
+        {[
+          ["Why hold it", report.why],
+          ["Role in a portfolio", report.role],
+          ["Suited to", suits.join(", ")],
+        ].map(
+          ([term, text]) =>
+            text && (
+              <div key={term}>
+                <dt className="inline font-semibold text-ink">{term}: </dt>
+                <dd className="inline">{text}</dd>
+              </div>
+            ),
+        )}
+      </dl>
       {filters}
       <ul className="mt-4 space-y-2">
         {items.map((p) => (
-          <Insight key={p.title} item={p} />
+          <InsightCard key={p.title} item={p} />
         ))}
       </ul>
-      <h3 className="mt-6 text-[14px] font-semibold text-ink">What to watch</h3>
-      <ul className="mt-2 list-disc space-y-1 pl-5 text-[13px] text-ink-2">
-        {research.watch.map((w) => (
-          <li key={w}>{w}</li>
-        ))}
-      </ul>
-      <p className="mt-6 text-[12px] text-muted">Written {formatDate(research.asOf)}. It does not update itself, and it is not investment advice. It does not change the fund's score or rank.</p>
+      {points("When to exit", report.exit_criteria)}
+      {points("What to watch", report.watch)}
+      <p className="mt-6 text-[12px] text-muted">
+        AI research of {formatDate(research.created_at.slice(0, 10))}, {research.status === "approved" ? "approved" : "not yet approved"}. It is not investment
+        advice.
+      </p>
     </article>
   );
 }

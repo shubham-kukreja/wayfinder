@@ -1,5 +1,5 @@
 import type { FundProfile } from "../../lib/coreApi.js";
-import { QUAL_WEIGHT, QUANT_WEIGHT, type FinalScore } from "../../lib/fundScore.js";
+import { AREA_LABEL, type Rating } from "../../lib/fundResearch.js";
 import { formatDate, formatMetric, metricLabel } from "./fundFormat.js";
 
 // How the final score is reached: quantitative and qualitative as two equal
@@ -15,7 +15,19 @@ interface Row {
   score: number | null;
 }
 
-export function ScoreBuildUp({ score, profile }: { score: FinalScore; profile: FundProfile }) {
+export interface Blend {
+  quant: number;
+  qual: number;
+  final: number;
+  quantWeight: number;
+  ratings: Rating[];
+  /** When the research ran. */
+  asOf: string;
+}
+
+export function ScoreBuildUp({ score, profile }: { score: Blend; profile: FundProfile }) {
+  const QUANT_WEIGHT = score.quantWeight;
+  const QUAL_WEIGHT = 1 - QUANT_WEIGHT;
   const metrics = profile.category.metrics.filter((m) => m.weight > 0);
   const total = metrics.reduce((s, m) => s + m.weight, 0);
   const quant: Row[] = metrics.map((m) => {
@@ -30,7 +42,7 @@ export function ScoreBuildUp({ score, profile }: { score: FinalScore; profile: F
     };
   });
   const rated = score.ratings.filter((r) => r.score != null).length;
-  const qual: Row[] = score.ratings.map((r) => ({ label: r.area, weight: r.score == null ? null : 1 / rated, note: r.reason, score: r.score }));
+  const qual: Row[] = score.ratings.map((r) => ({ label: AREA_LABEL[r.area], weight: r.score == null ? null : 1 / rated, note: r.reason, score: r.score }));
   const cutoff = profile.category.cutoff;
   const falls = score.quant >= cutoff && score.final < cutoff;
 

@@ -8,6 +8,8 @@
 // must be same-origin: in development Vite proxies /v1 to the local API
 // (vite.config.ts); in production the host must proxy /v1 the same way.
 
+import type { FinalScore, FundResearch } from "./fundResearch.js";
+
 const CORE_BASE = import.meta.env.VITE_CORE_API_BASE_URL ?? "";
 
 export class CoreApiError extends Error {
@@ -162,6 +164,10 @@ export const searchApi = {
 
 /** GET /v1/funds/{code}: a scored fund's full profile. */
 export interface FundProfile {
+  /** The approved research that counts, and a report awaiting review. */
+  research: FundResearch | null;
+  pending_research: FundResearch | null;
+  final_score: FinalScore | null;
   run: FundScoreRun;
   category: FundScoreRanking["category"];
   score: FundScore;

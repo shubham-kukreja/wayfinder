@@ -1,7 +1,7 @@
 import { Fragment, useMemo, useState, type ReactNode } from "react";
 import type { FundScore, FundScoreRanking } from "../../lib/coreApi.js";
 import { Pill } from "../../components/ui/Pill.js";
-import { researchFor } from "../../lib/fundResearch.js";
+import { useResearchedFunds } from "../../lib/fundResearch.js";
 import { BookmarkIcon, SortIcon } from "./fundIcons.js";
 import { STATUS_LABEL, STATUS_TONE, columnPercentiles, formatAum, formatPct, heatClass, heatText, tidyName } from "./fundFormat.js";
 
@@ -133,6 +133,7 @@ export function RankingTable({
   showSave?: boolean;
   maxHeight?: string;
 }) {
+  const researched = useResearchedFunds();
   const [sort, setSort] = useState<{ key: string; dir: Dir }>({ key: "rank", dir: "asc" });
   const columns = useMemo(() => buildColumns(ranking.funds), [ranking.funds]);
 
@@ -244,8 +245,11 @@ export function RankingTable({
                       {isSaved && <div className="text-[11px] font-bold uppercase leading-tight tracking-eyebrow text-muted">Saved</div>}
                       <div className="line-clamp-2 text-[12px] leading-snug text-ink sm:text-[13px]" title={`${f.name} · ${f.amc}`}>
                         {tidyName(f.name)}
-                        {researchFor(f.scheme_code) && (
+                        {researched.approved.has(f.scheme_code) && (
                           <span className="ml-1.5 whitespace-nowrap bg-lilac px-1.5 py-0.5 align-middle text-[10px] font-semibold text-ink">Insights</span>
+                        )}
+                        {researched.pending.has(f.scheme_code) && (
+                          <span className="ml-1.5 whitespace-nowrap border border-line px-1.5 py-0.5 align-middle text-[10px] font-semibold text-warn-600">To review</span>
                         )}
                       </div>
                     </div>
