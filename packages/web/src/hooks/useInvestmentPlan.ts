@@ -43,12 +43,12 @@ function slotAmounts(l: PlanLine, ranked: number): number[] {
  * sleeve's Fund Rankings shortlist unless the user picked another.
  */
 /** The split of an amount over a client's model portfolio (without a client, the CORE allocation). */
-export function useInvestmentPlan(amount: number, client?: string) {
+export function useInvestmentPlan(amount: number, client?: string, initialPicks?: Record<string, FundChoice>) {
   const { data, allocation, portfolio, loading, error } = useCoreAllocation({ client });
   const [rankings, setRankings] = useState<Record<string, FundScoreRanking | null>>({});
   const [defaults, setDefaults] = useState<Record<string, FundChoice>>({});
   const [fundsLoading, setFundsLoading] = useState(true);
-  const [picks, setPicks] = useState<Record<string, FundChoice>>({});
+  const [picks, setPicks] = useState<Record<string, FundChoice>>(initialPicks ?? {});
 
   // Sleeves do not depend on the amount, so categories load once.
   const categoryKeys = useMemo(() => categoriesFor(allocation), [allocation]);
@@ -109,6 +109,8 @@ export function useInvestmentPlan(amount: number, client?: string) {
       if (!r || !cat) return null;
       return cat.match ? { ...r, funds: r.funds.filter((f) => cat.match!.test(f.name)) } : r;
     },
+    /** The funds chosen by hand, to restore the plan later. */
+    picks,
     pick: (sleeve: string, slot: number, f: FundChoice) => setPicks((p) => ({ ...p, [`${sleeve}:${slot}`]: f })),
     reset: (sleeve: string, slot: number) =>
       setPicks((p) => {

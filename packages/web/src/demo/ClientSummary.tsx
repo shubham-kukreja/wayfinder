@@ -3,6 +3,7 @@ import { Link } from "react-router-dom";
 import { formatRupeesCompact } from "../lib/backtestFormat.js";
 import type { Client } from "../lib/clients.js";
 import { SUMMARY, type ClientSummaryData } from "./demoData.js";
+import { writtenSummaries } from "./demoStore.js";
 import { HoverPopover, showToast, useReveal } from "./ui.js";
 
 // The client's Summary tab (demo): CORE's paragraph on who they are and what
@@ -92,8 +93,12 @@ const markerStyle = (drawn: boolean) => ({
 
 function Paragraph({ clientId, data }: { clientId: string; data: ClientSummaryData }) {
   const total = data.parts.reduce((s, p) => s + p.text.length, 0);
-  const shown = useReveal(total, 1200, true);
-  const [drawn, setDrawn] = useState(false);
+  const [first] = useState(() => !writtenSummaries.has(clientId));
+  useEffect(() => {
+    writtenSummaries.add(clientId);
+  }, [clientId]);
+  const shown = useReveal(total, 1200, first);
+  const [drawn, setDrawn] = useState(!first);
   useEffect(() => {
     if (shown < total) return;
     const t = window.setTimeout(() => setDrawn(true), 250);
@@ -131,7 +136,7 @@ function Paragraph({ clientId, data }: { clientId: string; data: ClientSummaryDa
         {shown >= total && (
           <Link
             to={`/clients/${clientId}/invest`}
-            className="ml-2 whitespace-nowrap rounded-sm px-0.5 text-[17px] font-semibold text-ink underline decoration-ink/40 underline-offset-4 hover:decoration-ink motion-safe:animate-rise-in"
+            className={`ml-2 whitespace-nowrap rounded-sm px-0.5 text-[17px] font-semibold text-ink underline decoration-ink/40 underline-offset-4 hover:decoration-ink ${first ? "motion-safe:animate-rise-in" : ""}`}
             style={markerStyle(drawn)}
           >
             Invest ₹25L for Kabir →

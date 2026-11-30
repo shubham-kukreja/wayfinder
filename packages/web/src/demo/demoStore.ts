@@ -61,6 +61,9 @@ export function initDemoFlag() {
   else if (v === "0") set({ on: false });
 }
 
+/** Client summaries already written out in this visit: coming back shows them whole. */
+export const writtenSummaries = new Set<string>();
+
 export const demo = {
   get: () => state,
   setOn: (on: boolean) => set({ on }),
@@ -69,6 +72,7 @@ export const demo = {
   prepare: () => set({ prepared: true }),
   /** Back to the start of the video: no decisions, v13 published, none of your orders. */
   reset: () => {
+    writtenSummaries.clear();
     set({ ...INITIAL });
     loadBook()
       .then(() => Promise.all(CLIENTS.map((c) => resetOrders(c.id))))

@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import type { Allocation } from "@wayfinder/engine";
-import { Link, useNavigate, useParams } from "react-router-dom";
+import { Link, useNavigate, useNavigationType, useParams, useSearchParams } from "react-router-dom";
 import {
   AllocationBar,
   type AllocationDepth,
@@ -64,6 +64,18 @@ const PRESETS = [1_00_000, 5_00_000, 10_00_000, 25_00_000];
 const STEPS = ["Amount", "Funds", "Review"] as const;
 type Step = 0 | 1 | 2 | 3; // 3: placed
 
+// The step is in the address (?step=…), so the browser's Back goes to the step
+// before. What was chosen is kept here, so leaving the flow (to a fund's page,
+// say) and coming back returns to the same place. Cleared once the order is
+// placed, and when the flow is opened afresh.
+const STEP_PARAM = ["", "funds", "review", "done"] as const;
+interface Draft {
+  amount: number;
+  picks: Record<string, FundChoice>;
+  adjust: Adjustment | null;
+}
+const drafts = new Map<string, Draft>();
+
 // The amount slider runs on a log scale from ₹10,000 to ₹1 Cr, so ₹1L and
 // ₹25L are both easy to land on, and snaps to round figures.
 const MIN_AMOUNT = 10_000;
@@ -109,15 +121,29 @@ export function InvestView() {
   const navigate = useNavigate();
   const client = clientById(id);
   const basket = basketById(client?.basket);
-  const [amount, setAmountRaw] = useState(client?.investable ?? 0);
+  const [params, setParams] = useSearchParams();
+  // "POP": the user came here with Back or Forward (or opened the address).
+  const returned = useNavigationType() === "POP";
+  const asked = Math.max(0, STEP_PARAM.indexOf((params.get("step") ?? "") as (typeof STEP_PARAM)[number])) as Step;
+  // The draft as it was when this screen opened.
+  const [saved] = useState(() => {
+    if (asked === 0 && !returned) drafts.delete(id ?? "");
+    return drafts.get(id ?? "") ?? null;
+  });
+  const [amount, setAmountRaw] = useState(saved?.amount ?? client?.investable ?? 0);
   // The slider keeps its own position: the amount snaps to round figures, and
   // deriving the position back from it would stall small moves.
-  const [pos, setPos] = useState(() => toPos(client?.investable ?? MIN_AMOUNT));
+  const [pos, setPos] = useState(() => toPos(saved?.amount ?? client?.investable ?? MIN_AMOUNT));
   const setAmount = (v: number) => {
     setAmountRaw(v);
     setPos(toPos(v));
   };
-  const [step, setStep] = useState<Step>(0);
+  const [placed, setPlaced] = useState(false);
+  // A later step needs what was chosen on the way to it.
+  const step: Step = asked === 3 ? (placed ? 3 : 0) : asked > 0 && !drafts.has(id ?? "") ? 0 : asked;
+  const forward = (s: Step, replace = false) => setParams(s === 0 ? {} : { step: STEP_PARAM[s]! }, { replace });
+  // Back through history, so the browser's Back does not walk the steps twice.
+  const back = (s: Step) => navigate(s - step);
   // Each step opens at the top of the page, not wherever the last one was scrolled to.
   useEffect(() => {
     window.scrollTo(0, 0);
@@ -130,13 +156,15 @@ export function InvestView() {
   // After the amount is chosen, the funds step first plays a short moment
   // while the sleeves fill in, then shows the plan.
   const [preparing, setPreparing] = useState(false);
+  // The loading moment plays on the way forward only.
+  const loadingStep = preparing && !returned;
   const [platform, setPlatform] = useState<string | null>(null);
   const [choosing, setChoosing] = useState<{
     sleeve: string;
     slot: number;
   } | null>(null);
   const demoOn = useDemo();
-  const plan = useInvestmentPlan(amount, client?.id);
+  const plan = useInvestmentPlan(amount, client?.id, saved?.picks);
   const bySleeve = useMemo(
     () => new Map(plan.lines.map((l) => [l.sleeve, l])),
     [plan.lines],
@@ -158,8 +186,8 @@ export function InvestView() {
 
   // Selection is personal: a fund the client already holds a lot of is
   // skipped for the next in its peer set (largest-cap is left alone).
-  const [adjust, setAdjust] = useState<Adjustment | null>(null);
-  const adjustTried = useRef(false);
+  const [adjust, setAdjust] = useState<Adjustment | null>(saved?.adjust ?? null);
+  const adjustTried = useRef(!!saved?.adjust);
   useEffect(() => {
     if (!demoOn || !client || adjustTried.current || step < 1 || plan.loading || plan.lines.length === 0) return;
     adjustTried.current = true;
@@ -191,6 +219,10 @@ export function InvestView() {
       return;
     }
   }, [demoOn, step, plan.loading, plan.lines]);
+
+  useEffect(() => {
+    if (client && step > 0 && step < 3) drafts.set(client.id, { amount, picks: plan.picks, adjust });
+  }, [client, step, amount, plan.picks, adjust]);
 
   // Fund rows cascade in, in page order.
   const cascade = useMemo(() => {
@@ -278,7 +310,7 @@ export function InvestView() {
           </p>
         </div>
         {step < 3 && (
-          <Stepper step={step} onGo={(s) => s < step && setStep(s)} />
+          <Stepper step={step} onGo={(s) => s < step && back(s)} />
         )}
       </header>
 
@@ -288,6 +320,8 @@ export function InvestView() {
         </p>
       )}
 
+      {/* Coming back to a step does not play its entrance again. */}
+      <div className={returned ? "still" : undefined}>
       {step === 0 && (
         <section className="mt-8 rounded-xl border border-line bg-paper p-6 animate-rise-in">
           <label
@@ -340,8 +374,9 @@ export function InvestView() {
             <PrimaryButton
               disabled={amount < 1000 || plan.lines.length === 0}
               onClick={() => {
+                drafts.set(client.id, { amount, picks: plan.picks, adjust });
                 setPreparing(true);
-                setStep(1);
+                forward(1);
               }}
             >
               Show fund recommendations
@@ -397,8 +432,9 @@ export function InvestView() {
             <PrimaryButton
               disabled={amount < 1000 || plan.lines.length === 0}
               onClick={() => {
+                drafts.set(client.id, { amount, picks: plan.picks, adjust });
                 setPreparing(true);
-                setStep(1);
+                forward(1);
               }}
             >
               Show funds
@@ -408,7 +444,7 @@ export function InvestView() {
         </section>
       )}
 
-      {step === 1 && plan.allocation && preparing && demoOn && (
+      {step === 1 && plan.allocation && loadingStep && demoOn && (
         <SummarySteps
           steps={traceLines}
           times={traceTimes}
@@ -417,7 +453,7 @@ export function InvestView() {
         />
       )}
 
-      {step === 1 && plan.allocation && preparing && !demoOn && (
+      {step === 1 && plan.allocation && loadingStep && !demoOn && (
         <Preparing
           client={client.id}
           className="mt-8"
@@ -430,7 +466,7 @@ export function InvestView() {
         />
       )}
 
-      {step === 1 && plan.allocation && !preparing && (
+      {step === 1 && plan.allocation && !loadingStep && (
         <div className="mt-8 animate-rise-in">
           {demoOn && (
             <OrderSummary
@@ -536,7 +572,7 @@ export function InvestView() {
           <div className="mt-6 flex flex-wrap items-center justify-between gap-3">
             <button
               type="button"
-              onClick={() => setStep(0)}
+              onClick={() => back(0)}
               className="text-[13px] font-semibold text-muted transition-colors duration-150 ease-out hover:text-ink"
             >
               Change amount
@@ -549,7 +585,7 @@ export function InvestView() {
               )}
               <PrimaryButton
                 disabled={plan.loading || missing > 0}
-                onClick={() => setStep(2)}
+                onClick={() => forward(2)}
               >
                 Review order
               </PrimaryButton>
@@ -620,7 +656,7 @@ export function InvestView() {
           <div className="flex flex-wrap items-center justify-between gap-3 border-t border-line px-6 py-4">
             <button
               type="button"
-              onClick={() => setStep(1)}
+              onClick={() => back(1)}
               className="text-[13px] font-semibold text-muted transition-colors duration-150 ease-out hover:text-ink"
             >
               Back to funds
@@ -667,12 +703,14 @@ export function InvestView() {
             <PrimaryButton onClick={() => navigate(`/clients/${client.id}`)}>
               Back to {first}
             </PrimaryButton>
-            <SecondaryButton onClick={() => setStep(0)}>
+            <SecondaryButton onClick={() => forward(0)}>
               Invest more
             </SecondaryButton>
           </div>
         </section>
       )}
+
+      </div>
 
       {sending && (
         <OrderHandoff
@@ -685,7 +723,12 @@ export function InvestView() {
           }}
           onClose={() => {
             setSending(false);
-            if (platform) setStep(3);
+            if (platform) {
+              // Placed: Back must not offer the same order again.
+              drafts.delete(client.id);
+              setPlaced(true);
+              forward(3, true);
+            }
           }}
         />
       )}
