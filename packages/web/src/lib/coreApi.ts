@@ -198,3 +198,126 @@ export const fundScoresApi = {
   category: (key: string, signal?: AbortSignal) =>
     coreFetch<FundScoreRanking>(`/v1/fund-scores/${encodeURIComponent(key)}`, {}, signal),
 };
+
+// ---- Stock scores (GET /v1/stock-scores; core-jobs-service docs/stock-data.md) ----
+
+export type StockMetricId = "quality" | "growth" | "margin" | "balance_sheet" | "cash_conversion" | "valuation";
+export type StockCompanyType = "general" | "bank" | "nbfc" | "insurer" | "";
+
+export interface StockSectorCount {
+  key: string;
+  name: string;
+  stocks: number;
+  by_status: Partial<Record<FundScoreStatus, number>>;
+}
+
+export interface StockScoreModel {
+  cutoff: number;
+  metrics: Array<{ id: StockMetricId; weight: number }>;
+  filters: { min_years: number; min_market_cap_cr: number; max_pledge_pct: number; max_negative_ocf_years: number };
+}
+
+export interface StockScore {
+  isin: string;
+  name: string;
+  nse_symbol: string;
+  sector: string;
+  sector_name: string;
+  industry: string;
+  company_type: StockCompanyType;
+  peer_group: string;
+  status: FundScoreStatus;
+  composite: number | null;
+  /** 1 = best in the sector. */
+  rank: number | null;
+  ranked_of: number | null;
+  peer_rank: number | null;
+  peer_count: number;
+  metrics: Partial<Record<StockMetricId, number>>;
+  percentiles: Partial<Record<StockMetricId, number>>;
+  filters: Array<{ name: "history" | "market_cap" | "pledge" | "operating_cash_flow"; ok: boolean; detail: string }>;
+  missing: string[];
+  facts: {
+    market_cap_cr: number | null;
+    pe: number | null;
+    pb: number | null;
+    close: number | null;
+    price_date?: string;
+    pledge_pct: number | null;
+    latest_fy?: string;
+    years: number;
+    valuation_months: number;
+    held_by: number;
+    held_value_cr: number;
+  };
+}
+
+export interface StockScoreOverview {
+  run: FundScoreRun;
+  model: StockScoreModel;
+  sectors: StockSectorCount[];
+}
+
+export interface StockScoreRanking {
+  run: FundScoreRun;
+  model: StockScoreModel;
+  sector: StockSectorCount;
+  stocks: StockScore[];
+}
+
+export const stockScoresApi = {
+  overview: (signal?: AbortSignal) => coreFetch<StockScoreOverview>("/v1/stock-scores", {}, signal),
+  sector: (key: string, signal?: AbortSignal) =>
+    coreFetch<StockScoreRanking>(`/v1/stock-scores/${encodeURIComponent(key)}`, {}, signal),
+};
+
+// ---- Ranking map (GET /v1/fund-map/{category}) ----
+
+export interface FundMapFund {
+  scheme_code: string;
+  name: string;
+  amc: string;
+  status: FundScoreStatus;
+  score: number | null;
+  rank: number | null;
+  aum_cr: number | null;
+  month_end?: string;
+  /** Weighted average stock score of the scored equity holdings. */
+  holdings_score: number | null;
+  /** % of equity weight in stocks with a score. */
+  coverage: number;
+  /** % of equity weight in shortlisted stocks. */
+  shortlist_share: number;
+  equity_weight: number;
+  holdings: Array<{ isin: string; weight: number }>;
+  /** Only on the all-categories map, which has no holdings. */
+  category?: string;
+  category_name?: string;
+  cutoff?: number;
+}
+
+export interface FundMapStock {
+  isin: string;
+  name: string;
+  nse_symbol: string;
+  sector: string;
+  peer_group: string;
+  company_type: StockCompanyType;
+  status: FundScoreStatus;
+  score: number | null;
+  percentiles: Partial<Record<StockMetricId, number>>;
+  market_cap_cr: number | null;
+}
+
+export interface FundMap {
+  category: FundScoreRanking["category"];
+  fund_run: FundScoreRun;
+  stock_run: FundScoreRun;
+  stock_cutoff: number;
+  funds: FundMapFund[];
+  stocks: FundMapStock[];
+}
+
+export const fundMapApi = {
+  category: (key: string, signal?: AbortSignal) => coreFetch<FundMap>(`/v1/fund-map/${encodeURIComponent(key)}`, {}, signal),
+};

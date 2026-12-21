@@ -13,6 +13,8 @@ import { HistoryView } from "./views/HistoryView.js";
 import { NotesView } from "./views/NotesView.js";
 import { NoteEditorView } from "./views/NoteEditorView.js";
 import { FundRankingsView } from "./views/funds/FundRankingsView.js";
+import { StockRankingsView } from "./views/stocks/StockRankingsView.js";
+import { RankingMapView } from "./views/map/RankingMapView.js";
 import { FundView } from "./views/funds/FundView.js";
 import { ClientsView } from "./views/clients/ClientsView.js";
 import { ClientView } from "./views/clients/ClientView.js";
@@ -71,6 +73,8 @@ export default function App() {
               <Route path="/overview" element={<BookGate><OverviewView /></BookGate>} />
               <Route path="/funds" element={<FundRankingsView />} />
               <Route path="/funds/:code" element={<FundView />} />
+              <Route path="/stocks" element={<StockRankingsView />} />
+              <Route path="/rankings/map" element={<RankingMapView />} />
               <Route path="/clients" element={<BookGate><ClientsView name={user.name ?? user.email.split("@")[0] ?? user.email} /></BookGate>} />
               <Route path="/clients/:id" element={<BookGate><ClientView /></BookGate>} />
               <Route path="/clients/:id/invest" element={<BookGate><InvestView /></BookGate>} />

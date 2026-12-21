@@ -1,16 +1,16 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { Link, useNavigate, useSearchParams } from "react-router-dom";
-import { TabRow } from "../../components/ui/TabRow.js";
+import { useNavigate, useSearchParams } from "react-router-dom";
+import { InfoPopover } from "../../components/ui/InfoPopover.js";
 import { CoreApiError, fundScoresApi, type FundScore, type FundScoreOverview, type FundScoreRanking } from "../../lib/coreApi.js";
 import { resetCoreSession } from "../../components/CoreSessionGate.js";
-import { RankingTable } from "./RankingTable.js";
-import { formatDate, tidyName } from "./fundFormat.js";
+import { RankedList, RankingControls, type RankedItem } from "../rankings/RankedList.js";
+import { DataTable, LayoutToggle, StatusDot, passingRanks, useLayout, type DataColumn } from "../rankings/DataTable.js";
+import { formatAum, formatDate, formatPct, metricLabel, tidyName } from "./fundFormat.js";
 
 // Fund Rankings: every Direct Growth plan ranked within its category by the
-// fund-scoring model (core-jobs-service docs/fund-scoring.md): category tabs,
-// then one row per fund with rank and status, percentile scores, and rolling
-// and trailing returns. Styled like the rest of the app: underlined tabs,
-// square bordered sections, the Model drivers heat bands and status pills.
+// fund-scoring model (core-jobs-service docs/fund-scoring.md). A category
+// picker, then a ranked list (views/rankings/RankedList), or a table of
+// every data point (views/rankings/DataTable); each fund opens its page.
 
 type Show = "all" | "shortlist" | "saved";
 
@@ -48,6 +48,7 @@ export function FundRankingsView() {
   const [saved, setSaved] = useState<Set<string>>(loadSaved);
   const [show, setShow] = useState<Show>("all");
   const [query, setQuery] = useState("");
+  const [layout, setLayout] = useLayout("funds");
   const navigate = useNavigate();
 
   // Rendered inside CoreSessionGate; a 401 here means the session expired.
@@ -125,132 +126,195 @@ export function FundRankingsView() {
 
   const run = ranking?.run ?? overview?.run;
   const funds = ranking?.funds ?? [];
-  const counts = overview?.categories.find((c) => c.key === categoryKey);
   const shortlisted = funds.filter((f) => f.status === "shortlist").length;
-
-  const top = funds.find((f) => f.rank === 1) ?? null;
-  const savedHere = funds.filter((f) => saved.has(f.scheme_code)).length;
   const scored = funds.filter((f) => f.composite != null).length;
-  const showOptions: ReadonlyArray<{ id: Show; label: string }> = [
-    { id: "all", label: `All ${funds.length}` },
+  const savedHere = funds.filter((f) => saved.has(f.scheme_code)).length;
+  const views: ReadonlyArray<{ id: Show; label: string }> = [
+    { id: "all", label: "All" },
     { id: "shortlist", label: `Shortlist ${shortlisted}` },
     { id: "saved", label: `Saved ${savedHere}` },
   ];
 
+  const visible = useMemo(
+    () => funds.filter((f) => (show !== "shortlist" || f.status === "shortlist") && (!filter || filter(f))),
+    [funds, show, filter],
+  );
+  const columns = useMemo(() => fundColumns(funds, weights), [funds, weights]);
+
+  const items: RankedItem[] = useMemo(
+    () =>
+      visible
+        .map((f) => {
+          const failed = f.filters.filter((x) => !x.ok).map((x) => x.detail);
+          const parts = weights
+            .filter((m) => f.percentiles[m.id] != null)
+            .map((m) => `${SHORT_LABEL(m.id)} ${Math.round(f.percentiles[m.id]!)}`);
+          if (f.facts.aum_cr != null) parts.push(formatAum(f.facts.aum_cr));
+          return {
+            id: f.scheme_code,
+            name: tidyName(f.name),
+            line: parts.join(" · "),
+            score: f.composite,
+            status: f.status,
+            note: f.status === "filtered_out" && failed.length ? failed.join("; ") : undefined,
+            to: `/funds/${f.scheme_code}`,
+          };
+        }),
+    [visible, weights],
+  );
+
   return (
-    <div className="mx-auto w-full min-w-0 max-w-[1600px] px-4 py-8 sm:px-8">
+    <div className={`mx-auto w-full min-w-0 px-4 py-8 sm:px-8 ${layout === "table" ? "max-w-[1600px]" : "max-w-[960px]"}`}>
       <header className="mb-6">
         <h1 className="font-display text-[28px] leading-tight text-ink">Fund Rankings</h1>
-        <p className="mt-1 text-[14px] text-muted">
-          Direct Growth plans ranked within their category{run && <>, scored {formatDate(run.as_of)}</>}. Open any fund for its scores and insights.
-        </p>
+        <div className="mt-1 flex flex-wrap items-center gap-2 text-[14px] text-muted">
+          <span>
+            {ranking ? (
+              <>
+                <span className="font-semibold text-ink">{shortlisted}</span> of {scored} {ranking.category.name} funds make the shortlist
+              </>
+            ) : (
+              "Direct Growth plans ranked within their category"
+            )}
+            {run && <> · scored {formatDate(run.as_of)}</>}
+          </span>
+          {ranking && (
+            <InfoPopover label="How fund scores work" title="How the score is built" align="left">
+              <p className="text-[13px] text-ink-2">Each fund is compared with its category. The score is a weighted average of where it ranks on:</p>
+              <ul className="mt-2 space-y-1 text-[13px] text-ink">
+                {weights.map((m) => (
+                  <li key={m.id} className="flex justify-between gap-6">
+                    <span>{metricLabel(m.id)}</span>
+                    <span className="tabular-nums text-muted">{Math.round(m.share * 100)}%</span>
+                  </li>
+                ))}
+              </ul>
+              <p className="mt-2 text-[13px] text-ink-2">
+                Shortlist: {ranking.category.cutoff}+ and every check passed (track record, fund size, manager continuity).
+              </p>
+            </InfoPopover>
+          )}
+        </div>
       </header>
 
-      {ranking && (
-        <section aria-label="Category summary" className="mb-6 grid grid-cols-1 divide-y divide-line rounded-xl border border-line bg-paper md:grid-cols-[1fr_1.3fr_1.4fr] md:divide-x md:divide-y-0">
-          <div className="px-5 py-4">
-            <p className="text-[12px] text-muted">Shortlisted in {ranking.category.name}</p>
-            <p className="mt-1 text-[28px] font-semibold leading-none tabular-nums text-ink">
-              {shortlisted}
-              <span className="ml-1.5 text-[14px] font-normal text-muted">of {scored} scored</span>
-            </p>
-          </div>
-          <div className="px-5 py-4">
-            <p className="text-[12px] text-muted">Top ranked</p>
-            {top ? (
-              <Link to={`/funds/${top.scheme_code}`} className="group mt-1 flex items-baseline justify-between gap-3">
-                <span className="truncate text-[15px] font-semibold text-ink underline decoration-line underline-offset-4 group-hover:decoration-ink">{tidyName(top.name)}</span>
-                <span className="shrink-0 text-[20px] font-semibold tabular-nums text-ink">{top.composite?.toFixed(1)}</span>
-              </Link>
-            ) : (
-              <p className="mt-1 text-[15px] text-muted">No fund scored</p>
-            )}
-          </div>
-          <div className="px-5 py-4">
-            <p className="text-[12px] text-muted">How the score is built · shortlist at {ranking.category.cutoff}+</p>
-            <div className="mt-2 flex h-2 w-full gap-px" aria-hidden="true">
-              {weights.map((m, i) => (
-                <span key={m.id} className={["bg-ink", "bg-ink-2/60", "bg-ink-2/30"][i] ?? "bg-line"} style={{ width: `${m.share * 100}%` }} />
-              ))}
-            </div>
-            <p className="mt-2 flex flex-wrap gap-x-4 gap-y-1 text-[12px] text-ink-2">
-              {weights.map((m) => (
-                <span key={m.id}>
-                  {m.id.startsWith("rolling") ? "10Y rolling return" : m.id.startsWith("sharpe") ? "Sharpe ratio" : "Expense ratio"}{" "}
-                  <span className="tabular-nums text-muted">{Math.round(m.share * 100)}%</span>
-                </span>
-              ))}
-            </p>
-          </div>
-        </section>
+      {overview && (
+        <RankingControls
+          options={overview.categories.map((c) => ({ key: c.key, name: c.name, count: c.funds }))}
+          value={categoryKey ?? ""}
+          onChange={selectCategory}
+          views={views}
+          view={show}
+          onView={setShow}
+          query={query}
+          onQuery={setQuery}
+          searchLabel="Search funds"
+          extra={<LayoutToggle value={layout} onChange={setLayout} />}
+        />
       )}
+      {!overview && !overviewError && <p className="text-sm text-muted">Loading…</p>}
+      {overviewError && <p className="py-6 text-sm text-danger-500">{overviewError}</p>}
+      {rankingError && <p className="py-6 text-sm text-danger-500">Failed to load ranking: {rankingError}</p>}
 
-      <section className="border border-line bg-paper">
-        {/* Category tabs, the app's underlined tab row (components/ui/TabRow) */}
-        <nav className="flex gap-[22px] overflow-x-auto border-b border-line px-5 pt-4 text-[13px] font-semibold" aria-label="Fund categories">
-          {overview?.categories.map((c) => {
-            const active = c.key === categoryKey;
-            return (
-              <button
-                key={c.key}
-                type="button"
-                onClick={() => selectCategory(c.key)}
-                aria-current={active ? "page" : undefined}
-                className={`-mb-px shrink-0 whitespace-nowrap border-b-2 pb-2.5 transition-colors duration-100 ease-in ${
-                  active ? "border-ink text-ink" : "border-transparent text-muted hover:text-ink"
-                }`}
-              >
-                {c.name}
-              </button>
-            );
-          })}
-          {!overview && !overviewError && <div className="pb-2.5 text-xs font-normal text-muted">Loading categories…</div>}
-        </nav>
-
-        {ranking && (
-          <div className="flex flex-wrap items-end justify-between gap-3 border-b border-line px-5 pt-3">
-            <TabRow options={showOptions} value={show} onChange={setShow} className="border-b-0" />
-            <input
-              type="search"
-              value={query}
-              onChange={(e) => setQuery(e.target.value)}
-              placeholder={`Search ${ranking.category.name} funds`}
-              aria-label="Search funds in this category"
-              className="mb-2 h-8 w-full rounded-md border border-line bg-paper px-3 text-[13px] text-ink outline-none placeholder:text-muted focus:border-ink sm:w-64"
-            />
-          </div>
-        )}
-
-        {overviewError && <p className="px-5 py-6 text-sm text-danger-500">{overviewError}</p>}
-        {rankingError && <p className="px-5 py-6 text-sm text-danger-500">Failed to load ranking: {rankingError}</p>}
-
-        {ranking && (
-          <div className={loadingRanking ? "opacity-60 transition-opacity" : ""}>
-            <RankingTable
-              ranking={ranking}
-              saved={saved}
-              onToggleSaved={toggleSaved}
-              shortlistOnly={show === "shortlist"}
-              filter={filter}
-              onSelect={(f: FundScore) => navigate(`/funds/${f.scheme_code}`)}
-              selectedCode={null}
-            />
-          </div>
-        )}
-        {!ranking && loadingRanking && <div className="px-5 py-10 text-sm text-muted">Loading ranking…</div>}
-
-        {counts && (
-          <footer className="flex flex-wrap gap-x-5 gap-y-1 border-t border-line px-5 py-3 text-xs text-muted">
-            <span>
-              <span className="font-semibold text-ink">{counts.by_status.shortlist ?? 0}</span> shortlisted
-            </span>
-            <span>{counts.by_status.below_cutoff ?? 0} below cutoff</span>
-            <span>{counts.by_status.filtered_out ?? 0} filtered out</span>
-            <span>{counts.by_status.incomplete ?? 0} not scored (under 10 years of history, or data missing)</span>
-          </footer>
-        )}
-      </section>
-
+      {ranking && layout === "table" && (
+        <div className={`mt-6 ${loadingRanking ? "opacity-60 transition-opacity" : ""}`}>
+          <DataTable
+            rows={visible}
+            rowKey={(f) => f.scheme_code}
+            nameLabel={`${visible.length} funds`}
+            name={(f) => (
+              <span className="block max-w-[280px] truncate text-[13px] text-ink" title={f.name}>
+                {saved.has(f.scheme_code) && <span className="mr-1.5 text-muted" aria-label="Saved">★</span>}
+                {tidyName(f.name)}
+              </span>
+            )}
+            columns={columns}
+            defaultSort="rank"
+            onRowClick={(f) => navigate(`/funds/${f.scheme_code}`)}
+          />
+        </div>
+      )}
+      {ranking && layout === "list" && (
+        <div className={`mt-6 ${loadingRanking ? "opacity-60 transition-opacity" : ""}`}>
+          <RankedList
+            items={items}
+            cutoff={ranking.category.cutoff}
+            saved={saved}
+            onToggleSaved={toggleSaved}
+            empty={show === "saved" ? "No saved funds in this category. Hover a fund and tap the bookmark to save it." : "No funds match."}
+          />
+        </div>
+      )}
     </div>
   );
+}
+
+function SHORT_LABEL(id: string): string {
+  if (id.startsWith("rolling")) return "Return";
+  if (id.startsWith("sharpe")) return "Risk";
+  if (id.startsWith("expense")) return "Cost";
+  if (id.startsWith("consistency")) return "Consistency";
+  if (id.startsWith("downside")) return "Downside";
+  return metricLabel(id);
+}
+
+const PERIODS = ["1y", "3y", "5y", "10y"] as const;
+const STATUS_ORDER = { shortlist: 0, below_cutoff: 1, filtered_out: 2, incomplete: 3 } as const;
+
+/** Every data point the fund scoring run has, as table columns. */
+function fundColumns(funds: FundScore[], weights: Array<{ id: string; share: number }>): DataColumn<FundScore>[] {
+  const ranks = passingRanks(funds, (f) => f.status, (f) => f.composite, (f) => f.scheme_code);
+  return [
+    { key: "rank", group: "Rank", label: "#", title: "Rank among funds that pass every check", value: (f) => ranks.get(f.scheme_code), ascending: true, kind: "number" },
+    {
+      key: "status",
+      group: "Rank",
+      label: "Status",
+      value: (f) => STATUS_ORDER[f.status],
+      ascending: true,
+      render: (f) => <StatusDot status={f.status} title={f.filters.filter((x) => !x.ok).map((x) => x.detail).join("; ") || undefined} />,
+      kind: "text",
+    },
+    { key: "overall", group: "Scores", label: "Overall", title: "Weighted percentile within the category", value: (f) => f.composite, render: (f) => (f.composite == null ? "–" : Math.round(f.composite)), kind: "score" },
+    ...weights.map(
+      (m): DataColumn<FundScore> => ({
+        key: `p_${m.id}`,
+        group: "Scores",
+        label: SHORT_LABEL(m.id),
+        title: `${metricLabel(m.id)}: percentile in the category (100 = best), ${Math.round(m.share * 100)}% of the score`,
+        value: (f) => f.percentiles[m.id],
+        render: (f) => (f.percentiles[m.id] == null ? "–" : Math.round(f.percentiles[m.id]!)),
+        kind: "percentile",
+      }),
+    ),
+    ...PERIODS.map(
+      (p): DataColumn<FundScore> => ({
+        key: `rr_${p}`,
+        group: "Rolling return",
+        label: p.toUpperCase(),
+        title: `Average monthly trailing ${p.toUpperCase()} return over the last 36 months`,
+        value: (f) => f.metrics[`rolling_return_${p}`],
+        render: (f) => formatPct(f.metrics[`rolling_return_${p}`]),
+      }),
+    ),
+    ...PERIODS.map(
+      (p): DataColumn<FundScore> => ({
+        key: `tr_${p}`,
+        group: "Trailing return",
+        label: p.toUpperCase(),
+        title: `Latest trailing ${p.toUpperCase()} return (CAGR, Direct)`,
+        value: (f) => f.facts.returns[p],
+        render: (f) => formatPct(f.facts.returns[p]),
+      }),
+    ),
+    { key: "aum", group: "Fund", label: "AUM ₹ cr", value: (f) => f.facts.aum_cr, render: (f) => formatAum(f.facts.aum_cr).replace(/^₹| cr$/g, "") },
+    {
+      key: "ter",
+      group: "Fund",
+      label: "Expense",
+      title: "Direct plan expense ratio",
+      value: (f) => f.facts.ter_direct,
+      render: (f) => (f.facts.ter_direct == null ? "–" : `${f.facts.ter_direct.toFixed(2)}%`),
+      ascending: true,
+    },
+  ];
 }
