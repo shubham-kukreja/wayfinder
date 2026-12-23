@@ -383,5 +383,6 @@ export const scoringSettingsApi = {
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ settings, note }),
     }),
-  job: (id: string) => coreFetch<{ job_run: { id: string; status: string; error?: { message?: string } | null } }>(`/v1/jobs/${encodeURIComponent(id)}`).then((r) => r.job_run),
+  // GET /v1/jobs/{id} returns the run itself (only the 202 from POST wraps it in job_run).
+  job: (id: string) => coreFetch<{ id: string; status: string; error?: { message?: string } | null }>(`/v1/jobs/${encodeURIComponent(id)}`),
 };
