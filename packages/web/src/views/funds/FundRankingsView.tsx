@@ -282,7 +282,17 @@ function fundColumns(funds: FundScore[], weights: Array<{ id: string; share: num
         label: SHORT_LABEL(m.id),
         title: `${metricLabel(m.id)}: percentile in the category (100 = best), ${Math.round(m.share * 100)}% of the score`,
         value: (f) => f.percentiles[m.id],
-        render: (f) => (f.percentiles[m.id] == null ? "–" : Math.round(f.percentiles[m.id]!)),
+        render: (f) =>
+          f.percentiles[m.id] == null ? (
+            "–"
+          ) : (
+            <>
+              {Math.round(f.percentiles[m.id]!)}
+              {f.fallbacks[m.id] != null && <sup className="ml-0.5 text-[9px] font-semibold text-muted">{f.fallbacks[m.id]}Y</sup>}
+            </>
+          ),
+        cellTitle: (f) =>
+          f.fallbacks[m.id] != null ? `Too little history for this metric: ranked on the ${f.fallbacks[m.id]}-year figure instead` : undefined,
         kind: "percentile",
       }),
     ),
@@ -292,8 +302,10 @@ function fundColumns(funds: FundScore[], weights: Array<{ id: string; share: num
         group: "Rolling return",
         label: p.toUpperCase(),
         title: `Average monthly trailing ${p.toUpperCase()} return over the last 36 months`,
-        value: (f) => f.metrics[`rolling_return_${p}`],
-        render: (f) => formatPct(f.metrics[`rolling_return_${p}`]),
+        // A fund scored on a shorter fallback holds that figure under the
+        // 10y id; it has no 10y return to show.
+        value: (f) => (f.fallbacks[`rolling_return_${p}`] != null ? null : f.metrics[`rolling_return_${p}`]),
+        render: (f) => formatPct(f.fallbacks[`rolling_return_${p}`] != null ? null : f.metrics[`rolling_return_${p}`]),
       }),
     ),
     ...PERIODS.map(

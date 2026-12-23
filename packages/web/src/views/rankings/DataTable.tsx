@@ -187,16 +187,18 @@ export function DataTable<T>({
   );
 }
 
-/** List or table, remembered per page in this browser. */
+/** Table (the default) or list, remembered per page in this browser. */
 export type Layout = "list" | "table";
 
 export function useLayout(page: string): [Layout, (l: Layout) => void] {
-  const storageKey = `core.${page}.layout`;
+  // A new key, so a list choice saved before the table became the default
+  // does not hold anyone on the list.
+  const storageKey = `core.${page}.view`;
   const [layout, setLayout] = useState<Layout>(() => {
     try {
-      return localStorage.getItem(storageKey) === "table" ? "table" : "list";
+      return localStorage.getItem(storageKey) === "list" ? "list" : "table";
     } catch {
-      return "list";
+      return "table";
     }
   });
   const set = (l: Layout) => {

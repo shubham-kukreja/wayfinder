@@ -265,7 +265,15 @@ function Overview({ profile, research, code }: { profile: FundProfile; research:
         <Stat label="Assets" value={formatAum(score.facts.aum_cr)} note={details.aum_date ? `as of ${formatDate(details.aum_date)}` : ""} />
         <Stat label="Expense ratio" value={score.facts.ter_direct == null ? "–" : `${score.facts.ter_direct.toFixed(2)}%`} note={details.ter_regular == null ? "Direct plan" : `Direct · Regular ${details.ter_regular.toFixed(2)}%`} />
         <Stat label="Exit load" value={details.exit_load_pct == null ? "–" : `${details.exit_load_pct.toFixed(2)}%`} />
-        <Stat label="10Y rolling return" value={formatPct(score.metrics["rolling_return_10y"])} note="Average of monthly 10-year returns" />
+        {score.fallbacks["rolling_return_10y"] != null ? (
+          <Stat
+            label={`${score.fallbacks["rolling_return_10y"]}Y rolling return`}
+            value={formatPct(score.metrics["rolling_return_10y"])}
+            note="Under 10 years of history; scored on this instead"
+          />
+        ) : (
+          <Stat label="10Y rolling return" value={formatPct(score.metrics["rolling_return_10y"])} note="Average of monthly 10-year returns" />
+        )}
       </dl>
       <section className="rounded-xl border border-line bg-paper">
         <h2 className="px-5 pb-3 pt-4 text-[15px] font-semibold text-ink">Fund managers</h2>
