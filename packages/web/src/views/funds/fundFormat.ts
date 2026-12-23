@@ -20,6 +20,19 @@ export function metricLabel(id: string): string {
   return METRIC_LABELS[id] ?? id;
 }
 
+/** Launched within the track-record minimum (5 years): too new to be judged. */
+export function isNewFund(f: FundScore): boolean {
+  return f.facts.launch_date != null && f.filters.some((x) => x.name === "track_record" && !x.ok);
+}
+
+/** Scored metrics the fund has no value for; each counts 0 in its score. */
+export function missingText(f: FundScore): string | undefined {
+  if (!f.missing.length) return undefined;
+  const name = (id: string) =>
+    id.startsWith("rolling_return_") ? `${id.slice(15).toUpperCase()} return` : id.startsWith("sharpe") ? "Sharpe ratio" : metricLabel(id).toLowerCase();
+  return `No ${f.missing.map(name).join(", ")} yet (scored 0)`;
+}
+
 export function formatMetric(id: string, v: number | undefined | null): string {
   if (v == null || Number.isNaN(v)) return "–";
   if (id.startsWith("sharpe") || id.startsWith("alpha")) return v.toFixed(2);

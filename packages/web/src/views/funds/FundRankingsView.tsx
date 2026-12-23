@@ -5,7 +5,8 @@ import { CoreApiError, fundScoresApi, type FundScore, type FundScoreOverview, ty
 import { resetCoreSession } from "../../components/CoreSessionGate.js";
 import { RankedList, RankingControls, type RankedItem } from "../rankings/RankedList.js";
 import { DataTable, LayoutToggle, StatusDot, passingRanks, useLayout, type DataColumn } from "../rankings/DataTable.js";
-import { formatAum, formatDate, formatPct, metricLabel, tidyName } from "./fundFormat.js";
+import { formatAum, formatDate, formatPct, isNewFund, metricLabel, missingText, tidyName } from "./fundFormat.js";
+import { NewFundTag } from "./NewFundTag.js";
 
 // Fund Rankings: every Direct Growth plan ranked within its category by the
 // fund-scoring model (core-jobs-service docs/fund-scoring.md). A category
@@ -153,9 +154,11 @@ export function FundRankingsView() {
           return {
             id: f.scheme_code,
             name: tidyName(f.name),
-            line: parts.join(" · "),
+            line: [missingText(f), ...parts].filter(Boolean).join(" · "),
             score: f.composite,
             status: f.status,
+            tag: isNewFund(f) ? "New" : undefined,
+            tagTitle: isNewFund(f) ? `New fund: ${f.filters.find((x) => x.name === "track_record")?.detail ?? ""}` : undefined,
             note: f.status === "filtered_out" && failed.length ? failed.join("; ") : undefined,
             to: `/funds/${f.scheme_code}`,
           };
@@ -222,9 +225,10 @@ export function FundRankingsView() {
             rowKey={(f) => f.scheme_code}
             nameLabel={`${visible.length} funds`}
             name={(f) => (
-              <span className="block max-w-[280px] truncate text-[13px] text-ink" title={f.name}>
+              <span className="flex max-w-[320px] items-center text-[13px] text-ink" title={missingText(f) ? `${f.name}\n${missingText(f)}` : f.name}>
                 {saved.has(f.scheme_code) && <span className="mr-1.5 text-muted" aria-label="Saved">★</span>}
-                {tidyName(f.name)}
+                <span className="truncate">{tidyName(f.name)}</span>
+                <NewFundTag f={f} />
               </span>
             )}
             columns={columns}

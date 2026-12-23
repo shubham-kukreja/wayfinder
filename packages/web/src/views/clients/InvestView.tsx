@@ -765,7 +765,7 @@ function meta(f: FundChoice): string {
     return f.source === "default"
       ? "Default for this sleeve"
       : "Picked by search";
-  if (f.status === "incomplete") return "Not scored, under 10 years";
+  if (f.status === "incomplete") return "Not scored";
   return `#${f.rank ?? "–"} of ${f.rankedOf ?? "–"}${f.composite != null ? ` · score ${Math.round(f.composite)}` : ""}`;
 }
 

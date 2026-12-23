@@ -11,7 +11,7 @@ import { basketById, basketLabel } from "../../lib/baskets.js";
 import { AREA_LABEL, decideResearch, useCanReview, type FundResearch, type Insight as ResearchInsight, type Report } from "../../lib/fundResearch.js";
 import { ScoreBuildUp } from "./ScoreBuildUp.js";
 import { formatSignedPct } from "../../lib/format.js";
-import { FILTER_LABEL, STATUS_LABEL, STATUS_TONE, formatAum, formatDate, formatMetric, formatPct, heatClass, metricLabel } from "./fundFormat.js";
+import { FILTER_LABEL, STATUS_LABEL, STATUS_TONE, formatAum, formatDate, formatMetric, formatPct, heatClass, isNewFund, metricLabel, missingText } from "./fundFormat.js";
 
 // One fund in full: research commentary, returns against the benchmark, the
 // score and how it is built, risk, and the people running it. All from core
@@ -81,7 +81,9 @@ export function FundView() {
           <div className="flex flex-wrap items-center gap-2">
             <span className="inline-block rounded-md bg-lilac px-2 py-0.5 text-[12px] font-semibold text-ink">{category.name}</span>
             <Pill tone={STATUS_TONE[score.status]}>{STATUS_LABEL[score.status]}</Pill>
+            {isNewFund(score) && <Pill tone="neutral">New fund</Pill>}
           </div>
+          {missingText(score) && <p className="mt-1 text-[12px] text-muted">{missingText(score)}</p>}
           <h1 className="mt-2 font-display text-[28px] leading-tight text-ink">{score.name}</h1>
           <p className="mt-1 text-[13px] text-muted">
             {score.amc} · benchmark {details.benchmark || "not reported"}
@@ -265,15 +267,11 @@ function Overview({ profile, research, code }: { profile: FundProfile; research:
         <Stat label="Assets" value={formatAum(score.facts.aum_cr)} note={details.aum_date ? `as of ${formatDate(details.aum_date)}` : ""} />
         <Stat label="Expense ratio" value={score.facts.ter_direct == null ? "–" : `${score.facts.ter_direct.toFixed(2)}%`} note={details.ter_regular == null ? "Direct plan" : `Direct · Regular ${details.ter_regular.toFixed(2)}%`} />
         <Stat label="Exit load" value={details.exit_load_pct == null ? "–" : `${details.exit_load_pct.toFixed(2)}%`} />
-        {score.fallbacks["rolling_return_10y"] != null ? (
-          <Stat
-            label={`${score.fallbacks["rolling_return_10y"]}Y rolling return`}
-            value={formatPct(score.metrics["rolling_return_10y"])}
-            note="Under 10 years of history; scored on this instead"
-          />
-        ) : (
-          <Stat label="10Y rolling return" value={formatPct(score.metrics["rolling_return_10y"])} note="Average of monthly 10-year returns" />
-        )}
+        <Stat
+          label="3Y rolling return"
+          value={formatPct(score.metrics["rolling_return_3y"])}
+          note={score.metrics["rolling_return_3y"] == null ? "Not enough history yet (scored 0)" : "Average of monthly 3-year returns"}
+        />
       </dl>
       <section className="rounded-xl border border-line bg-paper">
         <h2 className="px-5 pb-3 pt-4 text-[15px] font-semibold text-ink">Fund managers</h2>

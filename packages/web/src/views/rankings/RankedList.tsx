@@ -17,6 +17,9 @@ export interface RankedItem {
   status: FundScoreStatus;
   /** Why it is filtered out, shown instead of the rank. */
   note?: string;
+  /** A small pill after the name (e.g. "New"), with its hover text. */
+  tag?: string;
+  tagTitle?: string;
   to?: string;
   /** Shown under the row when it is opened (rows without `to`). */
   detail?: ReactNode;
@@ -64,7 +67,17 @@ function Row({
     <>
       <span className={`w-7 shrink-0 text-right text-[13px] tabular-nums ${rank == null ? "text-muted" : "text-ink-2"}`}>{rank ?? "–"}</span>
       <span className="min-w-0 flex-1">
-        <span className={`block truncate text-[15px] font-medium ${muted ? "text-ink-2" : "text-ink"}`}>{item.name}</span>
+        <span className={`flex items-center text-[15px] font-medium ${muted ? "text-ink-2" : "text-ink"}`}>
+          <span className="truncate">{item.name}</span>
+          {item.tag && (
+            <span
+              className="ml-2 inline-flex shrink-0 items-center rounded-full bg-paper-2 px-1.5 py-px text-[10px] font-semibold uppercase tracking-eyebrow text-ink-2"
+              title={item.tagTitle}
+            >
+              {item.tag}
+            </span>
+          )}
+        </span>
         <span className="mt-0.5 block truncate text-[13px] text-muted">{item.note ? <span className="text-danger-500">{item.note}</span> : item.line}</span>
       </span>
       <span className="hidden w-28 shrink-0 sm:block">
