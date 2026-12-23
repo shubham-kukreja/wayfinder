@@ -24,7 +24,7 @@ export const NAV_GROUPS: ReadonlyArray<{ id: string; label: string; routes: read
       { path: "/funds", label: "Fund Rankings" },
       { path: "/stocks", label: "Stock Rankings" },
       { path: "/rankings/map", label: "Ranking Map" },
-      { path: "/rankings/settings", label: "Scoring Settings" },
+      { path: "/rankings/history", label: "Scoring History" },
       { path: "/model/signals", label: "Signals" },
       { path: "/model/datapoints", label: "Data Points" },
       { path: "/model/overrides", label: "Overrides" },

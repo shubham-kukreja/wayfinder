@@ -7,6 +7,9 @@ import { formatDate } from "../funds/fundFormat.js";
 import { RankedList, RankingControls, ScoreBar, type RankedItem } from "../rankings/RankedList.js";
 import { DataTable, LayoutToggle, StatusDot, passingRanks, useLayout, type DataColumn } from "../rankings/DataTable.js";
 import { STOCK_METRIC_LABEL, formatCr, formatMultiple, metricMeaning, metricValue } from "./stockFormat.js";
+import { useScoringDraft } from "../scoring/useScoringDraft.js";
+import { DraftBanner, EditWeightsButton } from "../scoring/DraftBanner.js";
+import { ScoringEditor } from "../scoring/ScoringEditor.js";
 
 // Stock Rankings: every stock the scored funds hold, scored on the stock
 // scoring PRD's six data metrics as percentiles within its DalalOS peer
@@ -23,13 +26,16 @@ function errorText(e: unknown): string {
 export function StockRankingsView() {
   const [overview, setOverview] = useState<StockScoreOverview | null>(null);
   const [overviewError, setOverviewError] = useState<string | null>(null);
-  const [ranking, setRanking] = useState<StockScoreRanking | null>(null);
+  const [stored, setStored] = useState<StockScoreRanking | null>(null);
   const [rankingError, setRankingError] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
   const [params, setParams] = useSearchParams();
   const [show, setShow] = useState<Show>("all");
   const [query, setQuery] = useState("");
   const [layout, setLayout] = useLayout("stocks");
+  const sectorKey = params.get("s") ?? "all";
+  const draft = useScoringDraft("stock", sectorKey);
+  const savedCount = draft.savedCount;
 
   const onAuthError = useCallback((e: unknown) => {
     if (e instanceof CoreApiError && e.status === 401) {
@@ -50,9 +56,7 @@ export function StockRankingsView() {
         setOverviewError(e instanceof CoreApiError && e.status === 404 ? "No stock scoring run yet. Run stockscore.score in core." : errorText(e));
       });
     return () => ac.abort();
-  }, [onAuthError]);
-
-  const sectorKey = params.get("s") ?? "all";
+  }, [onAuthError, savedCount]);
 
   useEffect(() => {
     if (!overview) return;
@@ -62,7 +66,7 @@ export function StockRankingsView() {
     stockScoresApi
       .sector(sectorKey, ac.signal)
       .then((r) => {
-        setRanking(r);
+        setStored(r);
         setLoading(false);
       })
       .catch((e: unknown) => {
@@ -71,7 +75,23 @@ export function StockRankingsView() {
         setLoading(false);
       });
     return () => ac.abort();
-  }, [overview, sectorKey, onAuthError]);
+  }, [overview, sectorKey, onAuthError, savedCount]);
+
+  // A draft of the scoring settings, shown in place of the stored ranking.
+  const ranking = useMemo((): StockScoreRanking | null => {
+    if (!stored || !draft.form || !draft.preview || draft.previewGroup !== sectorKey) return stored;
+    const f = draft.form;
+    const model = {
+      cutoff: f.cutoff,
+      metrics: stored.model.metrics.map((m) => ({ ...m, weight: f.weights[m.id] ?? m.weight })),
+      filters: { ...stored.model.filters, ...f.filters },
+    };
+    return { ...stored, model, stocks: draft.preview.scores as unknown as StockScore[] };
+  }, [stored, draft.form, draft.preview, draft.previewGroup, sectorKey]);
+  const prevRank = useMemo(() => {
+    if (ranking === stored || !stored) return null;
+    return new Map(stored.stocks.map((s) => [s.isin, s.rank]));
+  }, [ranking, stored]);
 
   const selectSector = (key: string) => {
     setParams(key === "all" ? {} : { s: key }, { replace: true });
@@ -157,6 +177,8 @@ export function StockRankingsView() {
         </div>
       </header>
 
+      <DraftBanner draft={draft} groupNoun="sectors" />
+      <ScoringEditor draft={draft} />
       {overview && (
         <RankingControls
           options={options}
@@ -168,7 +190,12 @@ export function StockRankingsView() {
           query={query}
           onQuery={setQuery}
           searchLabel="Search name, symbol or industry"
-          extra={<LayoutToggle value={layout} onChange={setLayout} />}
+          extra={
+            <>
+              <EditWeightsButton draft={draft} />
+              <LayoutToggle value={layout} onChange={setLayout} />
+            </>
+          }
         />
       )}
       {!overview && !overviewError && <p className="text-sm text-muted">Loading…</p>}
@@ -183,8 +210,9 @@ export function StockRankingsView() {
             nameLabel={`${visible.length} stocks`}
             name={(s) => (
               <span className="block max-w-[260px]">
-                <span className="block truncate text-[13px] text-ink" title={`${s.name} · ${s.isin}`}>
-                  {shortName(s.name)}
+                <span className="flex items-center text-[13px] text-ink" title={`${s.name} · ${s.isin}`}>
+                  <span className="truncate">{shortName(s.name)}</span>
+                  <RankMove prev={prevRank?.get(s.isin)} now={s.rank} />
                 </span>
                 <span className="block truncate text-[11px] text-muted">
                   {s.nse_symbol || s.isin}
@@ -362,4 +390,15 @@ function stockColumns(stocks: StockScore[]): DataColumn<StockScore>[] {
     { key: "held_by", group: "In funds", label: "Funds", title: "Scored funds holding it in their latest disclosure", value: (s) => s.facts.held_by },
     { key: "held", group: "In funds", label: "₹ cr held", value: (s) => s.facts.held_value_cr, render: (s) => formatCr(s.facts.held_value_cr) },
   ];
+}
+
+function RankMove({ prev, now }: { prev: number | null | undefined; now: number | null }) {
+  if (prev == null || now == null || prev === now) return null;
+  const up = prev > now;
+  return (
+    <span className={`ml-2 shrink-0 text-[11px] font-semibold tabular-nums ${up ? "text-brand-800" : "text-danger-500"}`} title={`Was #${prev} in its sector`}>
+      {up ? "↑" : "↓"}
+      {Math.abs(prev - now)}
+    </span>
+  );
 }

@@ -7,6 +7,10 @@ import { RankedList, RankingControls, type RankedItem } from "../rankings/Ranked
 import { DataTable, LayoutToggle, StatusDot, passingRanks, useLayout, type DataColumn } from "../rankings/DataTable.js";
 import { formatAum, formatDate, formatPct, isNewFund, metricLabel, missingText, tidyName } from "./fundFormat.js";
 import { NewFundTag } from "./NewFundTag.js";
+import { useScoringDraft } from "../scoring/useScoringDraft.js";
+import { DraftBanner, EditWeightsButton } from "../scoring/DraftBanner.js";
+import { ScoringEditor } from "../scoring/ScoringEditor.js";
+import type { ScoringForm } from "../scoring/scoringForm.js";
 
 // Fund Rankings: every Direct Growth plan ranked within its category by the
 // fund-scoring model (core-jobs-service docs/fund-scoring.md). A category
@@ -35,6 +39,16 @@ function storeSaved(s: Set<string>) {
   }
 }
 
+/** The stored ranking with a draft's proposed scores and settings laid over it. */
+function overlayFunds(r: FundScoreRanking, scores: Array<Record<string, unknown>>, form: ScoringForm): FundScoreRanking {
+  const by = new Map(scores.map((s) => [s.scheme_code as string, s as Partial<FundScore>]));
+  const funds = r.funds
+    .map((f) => ({ ...f, ...(by.get(f.scheme_code) ?? {}) }))
+    .sort((a, b) => (a.rank ?? 1e9) - (b.rank ?? 1e9) || a.name.localeCompare(b.name));
+  const metrics = r.category.metrics.map((m) => ({ ...m, weight: (form.weights[m.id] ?? m.weight * 100) / 100 }));
+  return { ...r, funds, category: { ...r.category, cutoff: form.cutoff, metrics, filters: { ...r.category.filters, ...form.filters } } };
+}
+
 function errorText(e: unknown): string {
   return e instanceof Error ? e.message : String(e);
 }
@@ -42,7 +56,7 @@ function errorText(e: unknown): string {
 export function FundRankingsView() {
   const [overview, setOverview] = useState<FundScoreOverview | null>(null);
   const [overviewError, setOverviewError] = useState<string | null>(null);
-  const [ranking, setRanking] = useState<FundScoreRanking | null>(null);
+  const [stored, setStored] = useState<FundScoreRanking | null>(null);
   const [rankingError, setRankingError] = useState<string | null>(null);
   const [loadingRanking, setLoadingRanking] = useState(false);
   const [params, setParams] = useSearchParams();
@@ -51,6 +65,9 @@ export function FundRankingsView() {
   const [query, setQuery] = useState("");
   const [layout, setLayout] = useLayout("funds");
   const navigate = useNavigate();
+  const categoryKey = params.get("c") ?? overview?.categories[0]?.key ?? null;
+  const draft = useScoringDraft("fund", categoryKey);
+  const savedCount = draft.savedCount;
 
   // Rendered inside CoreSessionGate; a 401 here means the session expired.
   const onAuthError = useCallback((e: unknown) => {
@@ -75,9 +92,7 @@ export function FundRankingsView() {
         );
       });
     return () => ac.abort();
-  }, [onAuthError]);
-
-  const categoryKey = params.get("c") ?? overview?.categories[0]?.key ?? null;
+  }, [onAuthError, savedCount]);
 
   useEffect(() => {
     if (!categoryKey) return;
@@ -87,7 +102,7 @@ export function FundRankingsView() {
     fundScoresApi
       .category(categoryKey, ac.signal)
       .then((r) => {
-        setRanking(r);
+        setStored(r);
         setLoadingRanking(false);
       })
       .catch((e: unknown) => {
@@ -96,7 +111,17 @@ export function FundRankingsView() {
         setLoadingRanking(false);
       });
     return () => ac.abort();
-  }, [categoryKey, onAuthError]);
+  }, [categoryKey, onAuthError, savedCount]);
+
+  // A draft of the scoring settings, shown in place of the stored ranking.
+  const ranking = useMemo(() => {
+    if (!stored || !draft.form || !draft.preview || draft.previewGroup !== stored.category.key) return stored;
+    return overlayFunds(stored, draft.preview.scores, draft.form);
+  }, [stored, draft.form, draft.preview, draft.previewGroup]);
+  const prevRank = useMemo(() => {
+    if (ranking === stored || !stored) return null;
+    return new Map(stored.funds.map((f) => [f.scheme_code, f.rank]));
+  }, [ranking, stored]);
 
   const toggleSaved = useCallback((code: string) => {
     setSaved((prev) => {
@@ -154,7 +179,7 @@ export function FundRankingsView() {
           return {
             id: f.scheme_code,
             name: tidyName(f.name),
-            line: [missingText(f), ...parts].filter(Boolean).join(" · "),
+            line: [moveText(prevRank, f), missingText(f), ...parts].filter(Boolean).join(" · "),
             score: f.composite,
             status: f.status,
             tag: isNewFund(f) ? "New" : undefined,
@@ -163,7 +188,7 @@ export function FundRankingsView() {
             to: `/funds/${f.scheme_code}`,
           };
         }),
-    [visible, weights],
+    [visible, weights, prevRank],
   );
 
   return (
@@ -200,6 +225,8 @@ export function FundRankingsView() {
         </div>
       </header>
 
+      <DraftBanner draft={draft} groupNoun="categories" />
+      <ScoringEditor draft={draft} />
       {overview && (
         <RankingControls
           options={overview.categories.map((c) => ({ key: c.key, name: c.name, count: c.funds }))}
@@ -211,7 +238,12 @@ export function FundRankingsView() {
           query={query}
           onQuery={setQuery}
           searchLabel="Search funds"
-          extra={<LayoutToggle value={layout} onChange={setLayout} />}
+          extra={
+            <>
+              <EditWeightsButton draft={draft} />
+              <LayoutToggle value={layout} onChange={setLayout} />
+            </>
+          }
         />
       )}
       {!overview && !overviewError && <p className="text-sm text-muted">Loading…</p>}
@@ -229,6 +261,7 @@ export function FundRankingsView() {
                 {saved.has(f.scheme_code) && <span className="mr-1.5 text-muted" aria-label="Saved">★</span>}
                 <span className="truncate">{tidyName(f.name)}</span>
                 <NewFundTag f={f} />
+                <RankMove prev={prevRank?.get(f.scheme_code)} now={f.rank} />
               </span>
             )}
             columns={columns}
@@ -249,6 +282,25 @@ export function FundRankingsView() {
         </div>
       )}
     </div>
+  );
+}
+
+/** "↑2 (was #5)" when a draft moved the fund, for the list's muted line. */
+function moveText(prev: Map<string, number | null> | null, f: FundScore): string | undefined {
+  if (!prev) return undefined;
+  const p = prev.get(f.scheme_code);
+  if (p == null || f.rank == null || p === f.rank) return undefined;
+  return `${p > f.rank ? "↑" : "↓"}${Math.abs(p - f.rank)} (was #${p})`;
+}
+
+function RankMove({ prev, now }: { prev: number | null | undefined; now: number | null }) {
+  if (prev == null || now == null || prev === now) return null;
+  const up = prev > now;
+  return (
+    <span className={`ml-2 shrink-0 text-[11px] font-semibold tabular-nums ${up ? "text-brand-800" : "text-danger-500"}`} title={`Was #${prev}`}>
+      {up ? "↑" : "↓"}
+      {Math.abs(prev - now)}
+    </span>
   );
 }
 

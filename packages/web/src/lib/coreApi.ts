@@ -365,15 +365,17 @@ export interface ScoringPreview {
   movers: ScoringPreviewItem[];
   changed: number;
   total: number;
+  /** Funds: score fields to lay over the category's stored rows. Stocks: full stock scores. */
+  scores: Array<Record<string, unknown>>;
 }
 
 export const scoringSettingsApi = {
   get: (kind: ScoringKind, signal?: AbortSignal) => coreFetch<ScoringSettingsView>(`/v1/scoring-settings/${kind}`, {}, signal),
-  preview: (kind: ScoringKind, settings: Record<string, unknown>) =>
+  preview: (kind: ScoringKind, settings: Record<string, unknown>, group?: string) =>
     coreFetch<ScoringPreview>(`/v1/scoring-settings/${kind}/preview`, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ settings }),
+      body: JSON.stringify(group ? { settings, group } : { settings }),
     }),
   save: (kind: ScoringKind, settings: Record<string, unknown>, note: string) =>
     coreFetch<{ version: ScoringSettingsVersion; job_run_id: string }>(`/v1/scoring-settings/${kind}`, {

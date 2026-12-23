@@ -15,7 +15,7 @@ import { NoteEditorView } from "./views/NoteEditorView.js";
 import { FundRankingsView } from "./views/funds/FundRankingsView.js";
 import { StockRankingsView } from "./views/stocks/StockRankingsView.js";
 import { RankingMapView } from "./views/map/RankingMapView.js";
-import { ScoringSettingsView } from "./views/settings/ScoringSettingsView.js";
+import { ScoringHistoryView } from "./views/scoring/ScoringHistoryView.js";
 import { FundView } from "./views/funds/FundView.js";
 import { ClientsView } from "./views/clients/ClientsView.js";
 import { ClientView } from "./views/clients/ClientView.js";
@@ -76,7 +76,8 @@ export default function App() {
               <Route path="/funds/:code" element={<FundView />} />
               <Route path="/stocks" element={<StockRankingsView />} />
               <Route path="/rankings/map" element={<RankingMapView />} />
-              <Route path="/rankings/settings" element={<ScoringSettingsView />} />
+              <Route path="/rankings/history" element={<ScoringHistoryView />} />
+              <Route path="/rankings/settings" element={<Navigate to="/rankings/history" replace />} />
               <Route path="/clients" element={<BookGate><ClientsView name={user.name ?? user.email.split("@")[0] ?? user.email} /></BookGate>} />
               <Route path="/clients/:id" element={<BookGate><ClientView /></BookGate>} />
               <Route path="/clients/:id/invest" element={<BookGate><InvestView /></BookGate>} />
