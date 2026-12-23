@@ -321,3 +321,65 @@ export interface FundMap {
 export const fundMapApi = {
   category: (key: string, signal?: AbortSignal) => coreFetch<FundMap>(`/v1/fund-map/${encodeURIComponent(key)}`, {}, signal),
 };
+
+// ---- Scoring settings (GET/POST /v1/scoring-settings/{kind}) ----
+
+export type ScoringKind = "fund" | "stock";
+
+export interface ScoringSettingsVersion {
+  id: number;
+  kind: ScoringKind;
+  settings: Record<string, unknown>;
+  note: string;
+  created_by: string;
+  created_at: string;
+}
+
+export interface ScoringSettingsView {
+  kind: ScoringKind;
+  settings: Record<string, unknown>;
+  defaults: Record<string, unknown>;
+  metrics: Record<string, string[]>;
+  composite: "workbook" | "weighted_mean";
+  version: ScoringSettingsVersion | null;
+  history: ScoringSettingsVersion[];
+}
+
+export interface ScoringPreviewItem {
+  id: string;
+  name: string;
+  group: string;
+  group_name: string;
+  status: FundScoreStatus;
+  score: number | null;
+  rank: number | null;
+  prev_status: FundScoreStatus | "";
+  prev_score: number | null;
+  prev_rank: number | null;
+}
+
+export interface ScoringPreview {
+  before: Partial<Record<FundScoreStatus, number>>;
+  after: Partial<Record<FundScoreStatus, number>>;
+  groups: Array<{ key: string; name: string; before: number; after: number; joined: ScoringPreviewItem[]; left: ScoringPreviewItem[]; rank_changes: number }>;
+  movers: ScoringPreviewItem[];
+  changed: number;
+  total: number;
+}
+
+export const scoringSettingsApi = {
+  get: (kind: ScoringKind, signal?: AbortSignal) => coreFetch<ScoringSettingsView>(`/v1/scoring-settings/${kind}`, {}, signal),
+  preview: (kind: ScoringKind, settings: Record<string, unknown>) =>
+    coreFetch<ScoringPreview>(`/v1/scoring-settings/${kind}/preview`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ settings }),
+    }),
+  save: (kind: ScoringKind, settings: Record<string, unknown>, note: string) =>
+    coreFetch<{ version: ScoringSettingsVersion; job_run_id: string }>(`/v1/scoring-settings/${kind}`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ settings, note }),
+    }),
+  job: (id: string) => coreFetch<{ job_run: { id: string; status: string; error?: { message?: string } | null } }>(`/v1/jobs/${encodeURIComponent(id)}`).then((r) => r.job_run),
+};
